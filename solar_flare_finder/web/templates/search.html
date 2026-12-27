@@ -33,7 +33,7 @@
 </div>
 <div class="columns">
 <div>
-{% set used = [values.start or values.end, values.min_class, values.min_coverage] | select | list | length + values.observed_by | length %}
+{% set used = [values.start or values.end, values.min_class, values.position, values.exclude_approximate, values.min_coverage] | select | list | length + values.observed_by | length %}
 <button type="button" class="toggle" aria-controls="filters" aria-expanded="{{ 'true' if errors else 'false' }}">Filters{% if used %} ({{ used }}){% endif %}</button>
 <form method="get" action="/" class="filters{{ ' open' if errors }}" id="filters">
   <label>From <input type="date" name="start" value="{{ values.start or '' }}"></label>
@@ -43,6 +43,13 @@
       {% for name, link, current in classes %}<a href="/?{{ link }}"{% if current %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}
     </div></div>
   <label>Or a minimum class <input name="min_class" placeholder="M1.5" value="{{ values.min_class or '' }}"></label>
+  <div class="group"><span id="position-label">Position on the Sun</span>
+    <div class="segments" role="radiogroup" aria-labelledby="position-label">
+      {% for value, name in [("", "All"), ("centre", "Centre"), ("middle", "Middle"), ("limb", "Limb")] %}
+      <label><input type="radio" name="position" value="{{ value }}"{{ " checked" if value == (values.position or "") }}>{{ name }}</label>
+      {% endfor %}
+    </div>
+    <label class="tick"><input type="checkbox" name="exclude_approximate" value="1"{{ " checked" if values.exclude_approximate }}>Leave out approximate positions</label></div>
   <fieldset>
     <legend>Observed by all of</legend>
     {% for code in instruments %}
@@ -72,6 +79,7 @@
   <h2 id="results">{{ "{:,}".format(total) }} flare{{ '' if total == 1 else 's' }}</h2>
   {% if total %}<a href="/flares.csv?{{ query }}">Download as CSV</a>{% endif %}
 </div>
+{% if unplaced %}<p class="note unplaced">{{ "{:,}".format(unplaced) }} more flare{{ " matches" if unplaced == 1 else "s match" }} your other filters but {{ "has" if unplaced == 1 else "have" }} no known position.</p>{% endif %}
 {% if flares %}
 {{ page_links("Pages") }}
 <div class="sheet">

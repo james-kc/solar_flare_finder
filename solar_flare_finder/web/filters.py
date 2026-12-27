@@ -2,7 +2,7 @@
 
 import csv
 from datetime import date, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, Field, field_validator
 from sqlalchemy import Select, and_, case, func, or_, select
@@ -15,6 +15,10 @@ from solar_flare_finder.storage.models import Flare, Observation
 
 # An HTML form sends an empty string for a field that was left blank.
 Blank = BeforeValidator(lambda v: None if v == "" else v)
+
+# Arcsec from the centre of the Sun. 480 and 831.38 are 30 and 60 degrees from the centre.
+# shortcut: takes the Sun's radius as 960 all year, off by up to 2%. Use the date if that matters.
+POSITIONS = {"centre": (0, 480), "middle": (480, 831.38), "limb": (831.38, float("inf"))}
 
 FLARE_COLUMNS = (
     "id",
@@ -51,6 +55,14 @@ class Search(BaseModel):
     start: Annotated[date | None, Blank] = Field(None, description="First day (UTC)")
     end: Annotated[date | None, Blank] = Field(None, description="Last day, inclusive (UTC)")
     min_class: Annotated[str | None, Blank] = Field(None, description="For example C, M1.5 or X2")
+    position: Annotated[Literal[tuple(POSITIONS)] | None, Blank] = Field(
+        None,
+        description="Angle from the centre of the Sun: centre is under 30 degrees, middle is "
+        "30 to 60, and limb is over 60 or beyond the edge. Leaves out unknown positions.",
+    )
+    exclude_approximate: bool = Field(
+        False, description="Leave out unknown positions and those from the GOES X-ray sensor (XRS)"
+    )
     observed_by: list[str] = Field(
         [], description="Only flares that every one of these instruments observed"
     )
@@ -97,6 +109,12 @@ class Search(BaseModel):
             query = query.where(Flare.flare_peak < self.end + timedelta(days=1))
         if self.min_class:
             query = query.where(Flare.peak_flux >= class_flux(self.min_class))
+        if self.position:
+            low, high = POSITIONS[self.position]
+            squared = Flare.hpc_x * Flare.hpc_x + Flare.hpc_y * Flare.hpc_y
+            query = query.where(squared >= low**2, squared < high**2)
+        if self.exclude_approximate:
+            query = query.where(Flare.hpc_x.is_not(None), Flare.position_source != "XRS")
         for code in self.observed_by:
             wanted = [Observation.instrument == code, Observation.status == OBSERVED]
             if self.min_coverage:
@@ -129,6 +147,15 @@ class Search(BaseModel):
 
 def count(session, search: Search) -> int:
     return session.scalar(search.apply(select(func.count()).select_from(Flare)))
+
+
+def count_unplaced(session, search: Search) -> int:
+    """Flares that a position filter hides only because their position is unknown."""
+    if not (search.position or search.exclude_approximate):
+        return 0
+    others = search.model_copy(update={"position": None, "exclude_approximate": False})
+    query = others.apply(select(func.count()).select_from(Flare))
+    return session.scalar(query.where(Flare.hpc_x.is_(None)))
 
 
 def find(session, search: Search, page: int, size: int) -> list[Flare]:

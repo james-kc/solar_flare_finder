@@ -44,11 +44,39 @@ def test_filters():
     assert total("observed_by=IRIS&observed_by=EIS") == 0
 
 
-@pytest.mark.parametrize("query", ["min_class=Q1", "min_class=Mx", "observed_by=HST", "start=x"])
+@pytest.mark.parametrize(
+    "query", ["min_class=Q1", "min_class=Mx", "observed_by=HST", "start=x", "position=x"]
+)
 def test_bad_input(query):
     assert client.get(f"/api/flares?{query}").status_code == 422
     page = client.get(f"/?{query}")
     assert page.status_code == 422 and 'role="alert"' in page.text
+
+
+def test_position():
+    places = ((479, 0, "HEK"), (0, -480, "SWPC"), (600, 600, "XRS"), (1500, 0, "XRS"))
+    with sessions() as session:
+        for id, (x, y, source) in enumerate(places, 11):
+            row = flare_row(id, PEAK, PEAK, None, "C1.0", 1e-6)
+            session.add(Flare(**row | {"hpc_x": x, "hpc_y": y, "position_source": source}))
+        session.commit()
+    try:
+        found = {p: sorted(order(f"position={p}")) for p in ("centre", "middle", "limb")}
+        assert found == {"centre": [11], "middle": [12], "limb": [13, 14]}
+        assert sorted(order("exclude_approximate=1")) == [11, 12]
+        assert total("position=limb&exclude_approximate=1") == 0 and total("position=") == 6
+        assert len(client.get("/flares.csv?position=limb").text.splitlines()) == 3
+        page = client.get("/?position=limb&min_class=C1").text
+        assert "2 more flares match" in page and 'value="limb" checked' in page
+        assert "position=limb&amp;min_class=C1&amp;sort=-class" in page  # the headings keep it
+        assert "1 more flare matches" in client.get("/?position=limb&min_class=M1").text
+        page = client.get("/?exclude_approximate=false").text
+        assert 'value="1" checked' not in page and "no known position" not in page
+    finally:
+        with sessions() as session:
+            for id in range(11, 15):
+                session.delete(session.get(Flare, id))
+            session.commit()
 
 
 def order(query):

@@ -18,7 +18,7 @@ from solar_flare_finder.pipeline import light_curves
 from solar_flare_finder.storage.db import open_database
 from solar_flare_finder.storage.models import Flare, UpdateRun
 
-from .filters import Search, count, csv_lines, find
+from .filters import Search, count, count_unplaced, csv_lines, find
 from .schemas import FlareDetail, FlarePage, InstrumentOut, LightCurvesOut
 
 HERE = Path(__file__).parent
@@ -30,6 +30,8 @@ LABELS = {
     "start": "From",
     "end": "To",
     "min_class": "Minimum class",
+    "position": "Position on the Sun",
+    "exclude_approximate": "Leave out approximate positions",
     "min_coverage": "Minimum coverage",
     "observed_by": "Observed by",
     "sort": "Sort",
@@ -93,6 +95,8 @@ def search_page(request: Request, session: Db, page: PageNumber = 1):
     total = count(session, search) if search else 0
     pages = max(1, -(-total // PAGE_SIZE))
     page = min(page, pages)
+    if search and not search.exclude_approximate:
+        values.pop("exclude_approximate", None)  # "false" would tick the box
     kept = {k: v for k, v in values.items() if v}
     sort = (search and search.sort) or "-peak"
     names = {"peak": "Peak (UTC)", "class": "Class"}
@@ -118,6 +122,7 @@ def search_page(request: Request, session: Db, page: PageNumber = 1):
             "values": values,
             "errors": errors,
             "total": total,
+            "unplaced": count_unplaced(session, search) if search else 0,
             "flares": find(session, search, page, PAGE_SIZE) if search else [],
             "page": page,
             "pages": pages,

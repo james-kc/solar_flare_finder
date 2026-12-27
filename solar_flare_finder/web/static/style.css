@@ -43,7 +43,7 @@ header nav a { color: inherit; text-decoration: none; } header nav a:hover { tex
 .filters label:not(.chip), .group { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; }
 .filters label:not(.chip), .group > span, legend { font-size: .82rem; font-weight: 500; color: var(--muted); }
 /* Safari on iPhone gives date inputs their own size and centres their text unless told otherwise. */
-input:not([type=checkbox]), select { -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; height: 2.35rem; margin: 0; padding: 0 .6rem;
+input:not([type=checkbox], [type=radio]), select { -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; height: 2.35rem; margin: 0; padding: 0 .6rem;
   font-size: .95rem; font-weight: 400; color: var(--text); background: var(--card); border: 1px solid light-dark(#8b93a7, #5d6880); border-radius: 6px; }
 select { -webkit-appearance: auto; appearance: auto; }
 input::-webkit-date-and-time-value { text-align: left; margin: 0; }
@@ -52,6 +52,13 @@ input::-webkit-date-and-time-value { text-align: left; margin: 0; }
 .segments a { flex: 1; text-align: center; padding: .4rem 0; color: var(--text); text-decoration: none; border-left: 1px solid var(--line); }
 .segments a:first-child { border: 0; } .segments a:hover { background: var(--tint); } .segments a:focus-visible { outline-offset: -2px; }
 .segments [aria-current], .segments [aria-current]:hover, .chip:has(:checked) { background: var(--accent); color: var(--on-accent); }
+.filters .segments label { position: relative; flex: 1; display: block; text-align: center; padding: .4rem 0; font-size: inherit; font-weight: 400; color: var(--text); border-left: 1px solid var(--line); cursor: pointer; }
+.filters .segments label:first-child { border: 0; } .filters .segments label:hover { background: var(--tint); }
+.filters .segments label:has(:checked) { background: var(--accent); color: var(--on-accent); }
+.segments label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; } .segments label:has(:checked:focus-visible) { outline-color: var(--on-accent); }
+.filters .segments input { position: absolute; inset: 0; width: 100%; height: 100% !important; margin: 0; opacity: 0; cursor: pointer; }
+.filters label.tick { display: flex; align-items: center; gap: .5rem; margin-top: .35rem; font-weight: 400; cursor: pointer; }
+.filters .tick input { width: 1.05rem; height: 1.05rem !important; margin: 0; flex: none; accent-color: var(--accent); }
 fieldset { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; } legend { padding: 0; margin-bottom: .25rem; }
 .chip { position: relative; display: grid; place-items: center; height: 2.35rem; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
 .chip:hover { border-color: var(--accent); } .chip:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -63,6 +70,7 @@ fieldset { border: 0; padding: 0; margin: 0; display: grid; grid-template-column
 
 /* Results */
 .summary { display: flex; flex-wrap: wrap; gap: 0 1.5rem; align-items: baseline; } #results { scroll-margin-top: 1rem; } .summary h2 { margin: .25rem 0 .75rem; font-size: 1.3rem; }
+.unplaced { margin: -.4rem 0 .9rem; }
 .sheet { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: clip; }
 table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: .5rem .75rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -139,7 +147,7 @@ summary { cursor: pointer; color: var(--accent); }
   .js .toggle { display: block; min-height: 2.75rem; padding: 0 1rem; font-weight: 500; background: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
   .js .filters:not(.open) { display: none; } .js .filters { margin-top: .75rem; }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filters > :not(label), .filters .sort-by { grid-column: 1 / -1; } fieldset { grid-template-columns: repeat(4, 1fr); }
-  .filters input, .filters select, .chip, .actions button { height: 2.75rem !important; } .segments a { padding: .6rem 0; }
+  .filters input, .filters select, .chip, .actions button { height: 2.75rem !important; } .segments a, .filters .segments label { padding: .6rem 0; } .filters label.tick { min-height: 2.75rem; margin: 0; }
 }
 /* On a phone each flare is a card, and the column headings are replaced by the Sort by list. */
 @media (max-width: 46rem) {

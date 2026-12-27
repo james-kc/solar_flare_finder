@@ -36,10 +36,11 @@
     const input = e.target;
     // A half-typed year such as 0020 is a valid date.
     if (input.type === "date" && input.value && input.value < "1995") return;
+    const click = input.type === "checkbox" || input.type === "radio";
     timer = setTimeout(() => {
-      sessionStorage.focus = `[name="${input.name}"]` + (input.type === "checkbox" ? `[value="${input.value}"]` : "");
+      sessionStorage.focus = `[name="${input.name}"]` + (click ? `[value="${input.value}"]` : "");
       form.requestSubmit();
-    }, input.type === "checkbox" ? 0 : 800);
+    }, click ? 0 : 800);
   };
   if (sessionStorage.focus) form.querySelector(sessionStorage.focus)?.focus({ focusVisible: false });
   sessionStorage.removeItem("focus");
