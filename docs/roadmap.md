@@ -6,7 +6,7 @@ Last reviewed 2026-12-27.
 
 Instrument results cover only November 2013 and late September 2026 onwards. Other flares say "not checked yet".
 
-1. Email LMSAL to check that they accept the number of requests. Their services supply the HEK positions and the EIS, IRIS and SOT/SP records.
+1. Wait for LMSAL to reply (emailed hek_support@lmsal.com on 2026-12-27) that they accept the number of requests. Their services supply the HEK positions and the EIS, IRIS and SOT/SP records.
 2. Run `solar-flare-finder flares` to load HEK positions for every year. **Do this before step 3**, because a new position deletes that flare's results.
 3. Run `solar-flare-finder backfill --instrument NAME` for each instrument. It can be stopped and restarted.
 
