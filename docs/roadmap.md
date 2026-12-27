@@ -1,0 +1,36 @@
+# Roadmap
+
+Last reviewed 2026-12-27.
+
+## Load the full history
+
+Instrument results cover only November 2013 and late September 2026 onwards. Other flares say "not checked yet".
+
+1. Email LMSAL to check that they accept the number of requests. Their services supply the HEK positions and the EIS, IRIS and SOT/SP records.
+2. Run `solar-flare-finder flares` to load HEK positions for every year. **Do this before step 3**, because a new position deletes that flare's results.
+3. Run `solar-flare-finder backfill --instrument NAME` for each instrument. It can be stopped and restarted.
+
+Rough estimate: 16 hours or more, and about 60 GB of downloads, mostly for Fermi. Files are not kept.
+
+## Put it online
+
+- Choose a server and a domain name, then follow "Host it" in the README. The Docker setup has been tested, but not with a real domain and certificate, or with a full daily update.
+- Copy the nightly backup to another machine.
+- Point an uptime monitor at `/health`.
+
+## Make it reusable
+
+- Choose a licence. `LICENSE` is empty, so nobody can clearly reuse the code yet.
+- Publish the first CSV on Zenodo for a DOI, after the history is loaded.
+
+## Not tested yet
+
+- Safari, Firefox and real phones, most of all pinching to zoom the graph.
+- The graph's zoom and the search page's JavaScript have no permanent automated tests.
+
+## Known limits
+
+- Saved light curves are never deleted, at up to about 100 KB a flare.
+- Graphs hold about 1,000 points per curve, so zooming in on a long flare does not show finer data.
+- Recent flares come from GOES-18, which is fixed in `build_flare_list.py`. Change it when NOAA retires that satellite.
+- Eight flares in November 2013 have EIS observations here but not in the thesis catalogue. The reason is not known.
