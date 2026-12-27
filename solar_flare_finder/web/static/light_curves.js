@@ -2,7 +2,8 @@
 (() => {
   const box = document.getElementById("light-curves");
   const status = box.querySelector("[role=status]");
-  const MARGIN = { left: 44, right: 32, top: 24, bottom: 28 };
+  const MARGIN = { left: 0, right: 0, top: 24, bottom: 28 }; // the sides come from the style sheet
+  const rows = document.querySelector(".rows"); // who was observing, on the same time axis
   const TICKS = [1, 2, 5, 10, 15, 30, ...[1, 2, 5, 10, 15, 30, 60, 120, 240, 360, 720].map((m) => m * 60)];
   const LEAST = { time: 5, value: 0.01 }; // the closest zoom, in seconds and on the 0 to 1 scale
 
@@ -46,6 +47,7 @@
     const svg = add(box, "svg", { tabindex: 0, role: "img",
       "aria-label": `Normalised intensity against time for ${drawn.map((c) => c.name).join(", ")}. Use the arrow keys to read values.` });
     const tip = add(box, "div", { class: "tip", role: "status", hidden: "" });
+    const rowCross = add(rows.querySelector(".over"), "i", { class: "cross", hidden: "" });
     box.append(status);
     const marks = Object.entries(JSON.parse(box.dataset.marks)).filter((m) => m[1])
       .map(([name, iso]) => [name, utc(iso) - start]).sort((a, b) => a[1] - b[1]);
@@ -56,6 +58,8 @@
     function draw() {
       svg.replaceChildren();
       ({ width, height } = svg.getBoundingClientRect());
+      for (const side of ["left", "right"])
+        MARGIN[side] = parseFloat(getComputedStyle(rows).getPropertyValue(`--${side}`));
       const right = width - MARGIN.right, bottom = height - MARGIN.bottom;
       const span = view.right - view.left, rise = view.high - view.low;
       x = (s) => MARGIN.left + ((s - view.left) / span) * (right - MARGIN.left);
@@ -93,6 +97,10 @@
         add(svg, "path", { d, "clip-path": "url(#plot)" }).style.stroke = c.color;
       }
       cross = add(svg, "line", { class: "cross", y1: MARGIN.top, y2: bottom, visibility: "hidden" });
+      for (const e of rows.querySelectorAll("[data-start]")) {
+        e.style.left = `${(100 * (e.dataset.start - start - view.left)) / span}%`;
+        e.style.width = `${(100 * (e.dataset.end - e.dataset.start)) / span}%`;
+      }
       band = add(svg, "rect", { class: "band", visibility: "hidden" });
     }
 
@@ -100,7 +108,9 @@
       at = s === null ? null : Math.min(view.right, Math.max(view.left, s));
       tip.hidden = at === null;
       cross.setAttribute("visibility", at === null ? "hidden" : "visible");
+      rowCross.hidden = at === null;
       if (at === null) return;
+      rowCross.style.left = `${(100 * (at - view.left)) / (view.right - view.left)}%`;
       cross.setAttribute("x1", x(at));
       cross.setAttribute("x2", x(at));
       tip.replaceChildren();

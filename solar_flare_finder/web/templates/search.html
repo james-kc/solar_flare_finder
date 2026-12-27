@@ -23,42 +23,62 @@
 </div>
 {% endif %}
 {% endmacro %}
-<h1>Find flares observed by several instruments</h1>
-<form method="get" action="/">
-  <div class="fields">
-    <label>From <input type="date" name="start" value="{{ values.start or '' }}"></label>
-    <label>To <input type="date" name="end" value="{{ values.end or '' }}"></label>
-    <label>Minimum class
-      <input name="min_class" size="6" placeholder="M1.5" value="{{ values.min_class or '' }}"></label>
-    <label>Minimum coverage (%)
-      <input type="number" name="min_coverage" min="0" max="100" value="{{ values.min_coverage or '' }}"
-             aria-describedby="coverage-note"></label>
-  </div>
+<div class="hero">
+  <h1>Find solar flares seen by several instruments at once</h1>
+  {% if newest %}<dl>
+    <div><dt>Flares since 1995</dt><dd>{{ "{:,}".format(all_flares) }}</dd></div>
+    <div><dt>Instruments</dt><dd>{{ instruments | length }}</dd></div>
+    <div><dt>Latest flare</dt><dd>{{ newest.strftime("%Y-%m-%d") }}</dd></div>
+  </dl>{% endif %}
+</div>
+<div class="columns">
+<div>
+{% set used = [values.start or values.end, values.min_class, values.min_coverage] | select | list | length + values.observed_by | length %}
+<button type="button" class="toggle" aria-controls="filters" aria-expanded="{{ 'true' if errors else 'false' }}">Filters{% if used %} ({{ used }}){% endif %}</button>
+<form method="get" action="/" class="filters{{ ' open' if errors }}" id="filters">
+  <label>From <input type="date" name="start" value="{{ values.start or '' }}"></label>
+  <label>To <input type="date" name="end" value="{{ values.end or '' }}"></label>
+  <div class="group"><span id="class-label">Class</span>
+    <div class="segments" role="group" aria-labelledby="class-label">
+      {% for name, link, current in classes %}<a href="/?{{ link }}"{% if current %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}
+    </div></div>
+  <label>Or a minimum class <input name="min_class" placeholder="M1.5" value="{{ values.min_class or '' }}"></label>
   <fieldset>
     <legend>Observed by all of</legend>
     {% for code in instruments %}
-    <label class="check"><input type="checkbox" name="observed_by" value="{{ code }}"
-      {{- ' checked' if code in values.observed_by }}> {{ code }}</label>
+    <label class="chip"><input type="checkbox" name="observed_by" value="{{ code }}"
+      {{- ' checked' if code in values.observed_by }}>{{ code }}</label>
     {% endfor %}
   </fieldset>
-  <p class="note" id="coverage-note">Coverage applies to the instruments you tick. It is ignored for XRT and SOT, which take separate images.</p>
-  {% if values.sort %}<input type="hidden" name="sort" value="{{ values.sort }}">{% endif %}
-  <button>Search</button> <a href="/">Clear</a>
+  <label>Minimum coverage (%)
+    <input type="number" name="min_coverage" min="0" max="100" placeholder="0" value="{{ values.min_coverage or '' }}"
+           aria-describedby="coverage-note"></label>
+  <p class="note" id="coverage-note">For the instruments you pick, except XRT and SOT, which take separate images.</p>
+  <label class="sort-by">Sort by
+    <select name="sort">
+      {% for key in ["peak", "class"] + (instruments | list) %}
+      {% for value, order in [("-" ~ key, {"peak": "newest first", "class": "strongest first"}.get(key, "most first")), (key, {"peak": "oldest first", "class": "weakest first"}.get(key, "least first"))] %}
+      <option value="{{ '' if value == '-peak' else value }}"{{ ' selected' if value == sort }}>{{ {"peak": "Date", "class": "Class"}.get(key, key) }}, {{ order }}</option>
+      {% endfor %}{% endfor %}
+    </select></label>
+  <div class="actions"><button>Show flares</button> <a href="/">Clear</a></div>
 </form>
+</div>
+<section aria-labelledby="results">
 {% for error in errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
 
 {% if not errors %}
-<div class="summary" id="results">
-  <h2>{{ "{:,}".format(total) }} flare{{ '' if total == 1 else 's' }}</h2>
+<div class="summary">
+  <h2 id="results">{{ "{:,}".format(total) }} flare{{ '' if total == 1 else 's' }}</h2>
   {% if total %}<a href="/flares.csv?{{ query }}">Download as CSV</a>{% endif %}
 </div>
 {% if flares %}
 {{ page_links("Pages") }}
-<div class="scroll">
-<table>
+<div class="sheet">
+<table class="flares">
   <thead><tr>
     {% for label, link, direction in columns %}
-    <th scope="col"{% if direction %} aria-sort="{{ direction }}"{% endif %}><a class="sort" href="/?{{ link }}#results">{{ label }}<span aria-hidden="true">{{ {"descending": "▼", "ascending": "▲"}.get(direction, "↕") }}</span></a></th>
+    <th scope="col"{% if direction %} aria-sort="{{ direction }}"{% endif %}><a class="sort" href="/?{{ link }}#results">{{ label }}<span aria-hidden="true">{{ {"descending": "↓", "ascending": "↑"}.get(direction, "") }}</span></a></th>
     {% endfor %}
   </tr></thead>
   <tbody>
@@ -66,15 +86,20 @@
   {% set found = flare.results %}
   <tr>
     <th scope="row"><a href="/flares/{{ flare.id }}">{{ flare.flare_peak.strftime("%Y-%m-%d %H:%M") }}</a></th>
-    <td>{{ flare.class_ }}</td>
-    {% for code in instruments %}{% include "result.html" %}{% endfor %}
+    <td class="class"><span class="badge {{ flare.class_letter }}">{{ flare.class_ }}</span></td>
+    {% if found %}{% for code in instruments %}{% include "result.html" %}{% endfor %}
+    {% else %}<td class="unchecked" colspan="{{ instruments | length }}">not checked yet</td>{% endif %}
   </tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-<p class="note">Percentages are the share of the flare that was covered. <b>–</b> not observed, <b>?</b> unknown, blank: not operating. Select a column heading to sort by it, and again to reverse the order.</p>
+<p class="note key">
+  <span>{% for f, n in [(12, 15), (38, 50)] %}<span class="v yes" style="--shade:{{ f }}%">{{ n }}%</span> {% endfor %}<span class="v yes deep" style="--shade:100%">100%</span> share of the flare covered</span>
+  <span><b>yes</b> took images</span> <span><b>–</b> not observed</span> <span><b>?</b> unknown</span> <span>blank: not operating</span></p>
 {{ page_links("Pages, below the results") }}
 {% else %}<p>No flares match. Try fewer instruments, a lower class or a longer period.</p>{% endif %}
 {% endif %}
+</section>
+</div>
 {% endblock %}

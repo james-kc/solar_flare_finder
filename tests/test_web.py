@@ -92,7 +92,8 @@ def test_blank_form_shows_everything():
 
 
 def test_input_is_escaped():
-    assert "<script>" not in client.get("/?min_class=<script>").text
+    assert "<script>x" not in client.get("/?min_class=<script>x").text
+    assert '"x' not in client.get("/flares/1", headers={"referer": 'http://a/?q="x'}).text
 
 
 def test_csv():
@@ -137,6 +138,27 @@ def test_only_two_downloads_at_once():
     finally:
         downloads.release(2)
     assert reply.status_code == 503 and reply.headers["Retry-After"]
+
+
+def test_rows_line_up_with_the_graph():
+    page = client.get("/flares/1").text
+    # The graph runs from 06:17:54 to 06:43:06, so the 06:32 peak is 55.952% along.
+    peak = 'data-start="1383978720.0" data-end="1383978720.0" style="left:55.952%;width:0.0%"'
+    assert f'class="mark" {peak}' in page and page.count('class="mark"') == 3
+    assert 'style="left:55.952%;width:35.714%"' in page  # IRIS, from the peak to the end
+
+
+def test_unchecked_flares_and_the_way_back():
+    with sessions() as session:
+        times = (PEAK - timedelta(days=9), PEAK - timedelta(days=8), None)
+        session.add(Flare(**flare_row(3, *times, "B1.0", 1e-7)))
+        session.commit()
+    assert "not checked yet" in client.get("/?end=2013-11-02").text
+    page = client.get("/flares/3", headers={"referer": "http://site/?sort=class&page=2"}).text
+    assert 'href="/?sort=class&amp;page=2"' in page and page.count('class="mark"') == 2
+    with sessions() as session:
+        session.delete(session.get(Flare, 3))
+        session.commit()
 
 
 def test_missing_flare():

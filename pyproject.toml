@@ -43,7 +43,7 @@ solar-flare-finder = "solar_flare_finder.cli:main"
 
 [tool.setuptools]
 packages.find.include = ["solar_flare_finder*"]
-package-data."solar_flare_finder.web" = ["templates/*", "static/*"]
+package-data."solar_flare_finder.web" = ["templates/*", "static/*", "static/fonts/*"]
 
 [tool.ruff]
 line-length = 100

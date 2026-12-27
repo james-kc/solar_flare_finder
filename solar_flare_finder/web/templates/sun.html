@@ -1,0 +1,16 @@
+{# Drawn in arcseconds, with north up and west to the right. The Sun's radius is about 960. #}
+{% set known = flare.hpc_x is not none %}
+<figure class="sun">
+  <svg viewBox="-1230 -1230 2460 2460" role="img" aria-label="{% if known %}Where the flare was on the Sun{% else %}The Sun. The flare's position is unknown{% endif %}">
+    <defs><radialGradient id="disc"><stop offset="0" stop-color="#ffd766"/><stop offset=".75" stop-color="#f8b827"/><stop offset="1" stop-color="#e2920d"/></radialGradient></defs>
+    <circle r="960" fill="url(#disc)"{% if not known %} opacity=".45"{% endif %}/>
+    <g fill="none" stroke="#7a4a00" stroke-opacity=".3" stroke-width="10">
+      <path d="M0-960V960M-960 0H960M-831-480H831M-831 480H831M-480-831H480M-480 831H480"/>
+      <ellipse rx="480" ry="960"/><ellipse rx="831" ry="960"/>
+    </g>
+    <g class="compass" text-anchor="middle"><text y="-1030">N</text><text x="1110" y="65">W</text></g>
+    {% if known and flare.position_source == "XRS" %}<circle cx="{{ flare.hpc_x }}" cy="{{ -flare.hpc_y }}" r="170" fill="#c3202f" fill-opacity=".35"/><circle cx="{{ flare.hpc_x }}" cy="{{ -flare.hpc_y }}" r="30" fill="#c3202f"/>
+    {% elif known %}<circle cx="{{ flare.hpc_x }}" cy="{{ -flare.hpc_y }}" r="70" fill="#c3202f" stroke="#fff" stroke-width="26"/>{% endif %}
+  </svg>
+  {% if not known %}<figcaption>position unknown</figcaption>{% elif flare.position_source == "XRS" %}<figcaption>approximate position</figcaption>{% endif %}
+</figure>

@@ -2,55 +2,68 @@
 {% block title %}{{ flare.class_ }} flare, {{ flare.flare_peak.strftime("%Y-%m-%d %H:%M") }}{% endblock %}
 {% block main %}
 {% macro pct(value) %}{{ "–" if value is none else "{:.1f}%".format(100 * value) }}{% endmacro %}
+{% macro at(p) %}data-start="{{ p.start }}" data-end="{{ p.end }}" style="left:{{ p.left }}%;width:{{ p.width }}%"{% endmacro %}
 {% macro yes(value) %}{{ "–" if value is none else "yes" if value else "no" }}{% endmacro %}
-<h1>{{ flare.class_ }} flare, {{ flare.flare_peak.strftime("%-d %B %Y") }}</h1>
-<dl>
-  <div><dt>Start</dt><dd>{{ flare.flare_start.strftime("%Y-%m-%d %H:%M") }}</dd></div>
-  <div><dt>Peak</dt><dd>{{ flare.flare_peak.strftime("%Y-%m-%d %H:%M") }}</dd></div>
-  <div><dt>End</dt><dd>{{ flare.flare_end.strftime("%Y-%m-%d %H:%M") if flare.flare_end else "not recorded" }}</dd></div>
-  <div><dt>Active region</dt><dd>{{ flare.noaa_ar or "not recorded" }}</dd></div>
-  <div><dt>Position</dt><dd>{% if flare.hpc_x is none %}unknown{% else %}{{ flare.hpc_x | round | int }}″, {{ flare.hpc_y | round | int }}″ ({{ flare.position_source }}){% endif %}</dd></div>
-</dl>
+<p class="back"><a href="/{% if search %}?{{ search }}{% endif %}">Back to {{ "results" if search else "search" }}</a></p>
+<div class="title">
+  <div>
+    <h1><span class="badge {{ flare.class_letter }}">{{ flare.class_ }}</span> <span class="hidden">flare,</span> {{ flare.flare_peak.strftime("%-d %B %Y") }}</h1>
+    <dl>
+      {% for name, time in [("Start", flare.flare_start), ("Peak", flare.flare_peak), ("End", flare.flare_end)] %}
+      <div><dt>{{ name }} (UTC)</dt><dd>{% if not time %}not recorded{% else %}{% if time.date() != flare.flare_peak.date() %}{{ time.strftime("%Y-%m-%d ") }}{% endif %}{{ time.strftime("%H:%M") }}{% endif %}</dd></div>
+      {% endfor %}
+      <div><dt>Active region</dt><dd>{{ flare.noaa_ar or "not recorded" }}</dd></div>
+      <div><dt>Position</dt><dd>{% if flare.hpc_x is none %}unknown{% else %}{{ flare.hpc_x | round | int }}″, {{ flare.hpc_y | round | int }}″ ({{ flare.position_source }}){% endif %}</dd></div>
+    </dl>
+  </div>
+  {% include "sun.html" %}
+</div>
 {% if flare.provisional %}<p class="note">Provisional: this flare is not in NOAA's merged report yet, so its details may change.</p>{% endif %}
 {% if not flare.flare_end %}<p class="note">NOAA gives no end time, so coverage cannot be worked out.</p>{% endif %}
 {% if flare.hpc_x is none %}<p class="note">The position is unknown, so instruments that only see part of the Sun are marked unknown if they were observing at the time.</p>{% endif %}
 
+<section class="panel">
 <h2>Light curves</h2>
-<section id="light-curves" aria-label="Light curves" data-url="/api/flares/{{ flare.id }}/lightcurve"
+<div id="light-curves" data-url="/api/flares/{{ flare.id }}/lightcurve"
   data-marks='{{ {"start": flare.flare_start.isoformat(), "peak": flare.flare_peak.isoformat(), "end": flare.flare_end.isoformat() if flare.flare_end else none} | tojson }}'>
   <p class="note" role="status">Loading. The first time anyone opens a flare, this can take up to a minute.</p>
-</section>
+</div>
+<h2>Who was observing</h2>
+<div class="rows">
+  {% for code, instrument in instruments.items() %}
+  {% set o = results.get(code) %}
+  <div class="row"><span class="name">{{ code }}</span>
+    {% if o and o.status == "observed" %}
+    <div class="track" aria-hidden="true"><i class="whole" {{ at(whole) }}></i>{% for bar in bars[code] %}<i {{ at(bar) }}></i>{% endfor %}</div>
+    <span class="amount">{{ "images" if instrument.spec.snapshots else pct(o.frac_obs) }}</span>
+    {% else %}<span class="status">{{ o.status.replace("_", " ").replace("operational", "operating") if o else "not checked yet" }}</span>{% endif %}
+  </div>
+  {% endfor %}
+  <div class="over" aria-hidden="true">{% for mark in marks %}<i class="mark" {{ at(mark) }}></i>{% endfor %}</div>
+</div>
 <noscript><p>The graph needs JavaScript.</p></noscript>
 <p class="note"><span class="mouse">Drag across the graph to zoom in: sideways for time, up or down for intensity, or diagonally for both. Double-click to go back.</span><span class="touch">Pinch the graph to zoom in, then drag with one finger to move around. Tap to read values. Double-tap to go back.</span></p>
 <p class="note">Each curve runs from its lowest value (0) to its highest (1) in this period, so compare their timing, not their brightness. Sudden jumps in the RHESSI curve are often its attenuators moving, not the flare. <a href="/api/flares/{{ flare.id }}/lightcurve">Measured values as JSON</a></p>
-<script src="/static/light_curves.js" defer></script>
-
-<h2>Coverage</h2>
-<div class="scroll">
-<table class="coverage">
-  <thead><tr><th scope="col">Instrument</th>
-    <th scope="col" class="track-head">Start to end, with the peak marked</th>
-    <th scope="col">Result</th><th scope="col">Flare</th><th scope="col">Rise</th><th scope="col">Fall</th></tr></thead>
+<script src="{{ static('light_curves.js') }}" defer></script>
+<details>
+<summary>Coverage of the rise and fall</summary>
+<table>
+  <thead><tr><th scope="col">Instrument</th><th scope="col">Flare</th><th scope="col">Rise</th><th scope="col">Fall</th></tr></thead>
   <tbody>
   {% for code, instrument in instruments.items() %}
   {% set o = results.get(code) %}
-  <tr>
-    <th scope="row">{{ code }}</th>
-    <td><div class="track" aria-hidden="true">
-      {% for left, width in bars[code] %}<i style="left:{{ left }}%;width:{{ width }}%"></i>{% endfor %}
-      <b style="left:{{ peak }}%"></b></div></td>
-    <td>{{ (o.status if o else "unknown").replace("_", " ") }}</td>
+  <tr><th scope="row">{{ code }}</th>
     {% if instrument.spec.snapshots %}
     <td>{{ "images" if o and o.status == "observed" else "–" }}</td><td>{{ yes(o.observed_rise if o else none) }}</td><td>{{ yes(o.observed_fall if o else none) }}</td>
     {% else %}
     <td>{{ pct(o.frac_obs if o else none) }}</td><td>{{ pct(o.frac_obs_rise if o else none) }}</td><td>{{ pct(o.frac_obs_fall if o else none) }}</td>
-    {% endif %}
-  </tr>
+    {% endif %}</tr>
   {% endfor %}
   </tbody>
 </table>
-</div>
+</details>
 <p class="note">For XRT and SOT, images less than two minutes apart are drawn as one bar.
 {% if results.RHESSI and results.RHESSI.flare_flag is not none %}This flare is {{ "" if results.RHESSI.flare_flag else "not " }}in the RHESSI flare list.{% endif %}</p>
 <p><a href="/api/flares/{{ flare.id }}">This flare as JSON</a></p>
+</section>
 {% endblock %}

@@ -1,8 +1,8 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import BoundedSemaphore
 from typing import Annotated
-from urllib.parse import parse_qsl, urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
@@ -42,6 +42,10 @@ app = FastAPI(
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(HERE / "templates")
 templates.env.globals["instruments"] = INSTRUMENTS
+# The date in the address makes browsers fetch a file again when it changes.
+templates.env.globals["static"] = lambda name: (
+    f"/static/{name}?v={(HERE / 'static' / name).stat().st_mtime_ns}"
+)
 sessions = open_database()
 
 
@@ -60,6 +64,10 @@ def get_flare(session: Session, flare_id: int) -> Flare:
     if not flare:
         raise HTTPException(404, "No such flare")
     return flare
+
+
+def seconds(time: datetime) -> float:
+    return time.replace(tzinfo=UTC).timestamp()
 
 
 def runs(session: Session) -> dict[str, UpdateRun]:
@@ -87,13 +95,22 @@ def search_page(request: Request, session: Db, page: PageNumber = 1):
     page = min(page, pages)
     kept = {k: v for k, v in values.items() if v}
     sort = (search and search.sort) or "-peak"
+    names = {"peak": "Peak (UTC)", "class": "Class"}
+    classes = [
+        (
+            name,
+            urlencode(kept | {"min_class": value}, doseq=True),
+            values.get("min_class", "") == value,
+        )
+        for name, value in (("All", ""), ("C+", "C1"), ("M+", "M1"), ("X", "X1"))
+    ]
+    newest = session.scalar(select(func.max(Flare.flare_peak)))
     columns = []
     for key in ("peak", "class", *INSTRUMENTS):
         # The first click puts the highest or latest first, and the next one reverses it.
         link = urlencode(kept | {"sort": key if sort == f"-{key}" else f"-{key}"}, doseq=True)
         direction = {f"-{key}": "descending", key: "ascending"}.get(sort)
-        label = {"peak": "Peak (UTC)", "class": "Class"}.get(key, key)
-        columns.append((label, link, direction))
+        columns.append((names.get(key, key), link, direction))
     return templates.TemplateResponse(
         request,
         "search.html",
@@ -107,6 +124,10 @@ def search_page(request: Request, session: Db, page: PageNumber = 1):
             "query": urlencode(kept, doseq=True),
             "hidden": parse_qsl(urlencode(kept, doseq=True)),
             "columns": columns,
+            "classes": classes,
+            "sort": sort,
+            "all_flares": session.scalar(select(func.count()).select_from(Flare)),
+            "newest": newest,
         },
         status_code=422 if errors else 200,
     )
@@ -115,18 +136,24 @@ def search_page(request: Request, session: Db, page: PageNumber = 1):
 @app.get("/flares/{flare_id}", response_class=HTMLResponse, include_in_schema=False)
 def flare_page(request: Request, session: Db, flare_id: int):
     flare = get_flare(session, flare_id)
-    end = flare.flare_end or flare.flare_peak
-    # Windows are cut to the flare, which is widened by a minute if a phase has no length.
-    left = min([flare.flare_start, *(w.start for w in flare.windows)])
-    right = max([end, *(w.end for w in flare.windows)])
-    length = (right - left).total_seconds() or 1
+    # The same period as the graph, which moves these when it is zoomed.
+    left, right = map(seconds, light_curves.time_range(flare))
 
-    def percent(time):
-        return round(100 * (time - left).total_seconds() / length, 3)
+    def place(start, end=None):
+        start, end = seconds(start), seconds(end or start)
+        scale = 100 / (right - left)
+        return {
+            "start": start,
+            "end": end,
+            "left": round(scale * (start - left), 3),
+            "width": round(scale * (end - start), 3),
+        }
 
     bars = {code: [] for code in INSTRUMENTS}
     for w in flare.windows:
-        bars[w.instrument].append((percent(w.start), percent(w.end) - percent(w.start)))
+        bars[w.instrument].append(place(w.start, w.end))
+    times = (flare.flare_start, flare.flare_peak, flare.flare_end)
+    came_from = urlsplit(request.headers.get("referer", ""))
     return templates.TemplateResponse(
         request,
         "flare.html",
@@ -134,7 +161,9 @@ def flare_page(request: Request, session: Db, flare_id: int):
             "flare": flare,
             "results": flare.results,
             "bars": bars,
-            "peak": percent(flare.flare_peak),
+            "whole": place(flare.flare_start, flare.flare_end or flare.flare_peak),
+            "marks": [place(t) for t in times if t],
+            "search": came_from.query if came_from.path == "/" else "",
         },
     )
 

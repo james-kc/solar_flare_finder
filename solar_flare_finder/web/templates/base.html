@@ -4,14 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Solar Flare Finder{% endblock %}</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23e8590c'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="{{ static('logo.svg') }}">
+  <link rel="stylesheet" href="{{ static('style.css') }}">
+  <script>
+    document.documentElement.classList.add("js");
+    if (["light", "dark"].includes(localStorage.theme)) document.documentElement.dataset.theme = localStorage.theme;
+  </script>
+  <script src="{{ static('site.js') }}" defer></script>
 </head>
 <body>
   <header>
-    <a class="brand" href="/">Solar Flare Finder</a>
-    <nav><a href="/">Search</a> <a href="/about">About the data</a> <a href="/docs">API</a></nav>
+    <div class="wrap">
+      <a class="brand" href="/"><img src="{{ static('logo.svg') }}" width="30" height="30" alt="">Solar Flare Finder</a>
+      <nav><a href="/about">About</a> <a href="/docs">API</a> <button class="theme" type="button" hidden></button></nav>
+    </div>
   </header>
-  <main>{% block main %}{% endblock %}</main>
+  <main class="wrap">{% block main %}{% endblock %}</main>
 </body>
 </html>
