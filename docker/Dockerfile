@@ -1,27 +1,12 @@
-# Base image
-FROM python:3.11-slim
+FROM python:3.12-slim
 
-# Build argument for version (default fallback)
-ARG VERSION=0.0.0
-
-# Metadata labels
-LABEL org.opencontainers.image.title="solar-flare-finder"
-LABEL org.opencontainers.image.version="${VERSION}"
-LABEL org.opencontainers.image.authors="James Kavanagh-Cranston"
-LABEL org.opencontainers.image.source="https://github.com/james-kc/solar_flare_finder"
-
-# Set working directory
 WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY solar_flare_finder solar_flare_finder
+RUN pip install --no-cache-dir .
 
-# Copy pyproject and install
-COPY ../pyproject.toml ../poetry.lock* /app/
-RUN pip install --upgrade pip && pip install .
-
-# Copy the source code
-COPY ../solar_flare_finder /app/solar_flare_finder
-
-# Copy entrypoint
-COPY ../docker/entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh
-
-ENTRYPOINT ["/app/entrypoint.sh"]
+COPY docker/entrypoint.sh /entrypoint.sh
+RUN useradd --create-home app && mkdir data && chown app data
+USER app
+ENV SFF_DATABASE=/app/data/flares.db
+ENTRYPOINT ["sh", "/entrypoint.sh"]

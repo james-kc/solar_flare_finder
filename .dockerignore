@@ -1,0 +1,6 @@
+*
+!pyproject.toml
+!README.md
+!solar_flare_finder
+!docker/entrypoint.sh
+**/__pycache__

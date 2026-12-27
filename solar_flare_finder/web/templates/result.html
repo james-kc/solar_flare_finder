@@ -1,0 +1,7 @@
+{% set o = found.get(code) -%}
+{% if o and o.status == "observed" -%}
+<td class="yes">{{ "yes" if o.frac_obs is none else "<1%" if o.frac_obs < 0.01 else "{:.0f}%".format(100 * o.frac_obs) }}</td>
+{%- elif o and o.status == "not_operational" %}<td><span class="hidden">not operating</span></td>
+{%- elif o and o.status == "not_observed" %}<td title="Not observed">–</td>
+{%- else %}<td title="Unknown">?</td>
+{%- endif %}

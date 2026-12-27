@@ -4,19 +4,13 @@ from datetime import datetime
 
 @dataclass
 class SolarFlare:
-    """Represents a solar flare event with timing and location data."""
+    """The timing and position of a flare. All times are UTC without a timezone."""
 
     start: datetime
-    """Flare start time (UTC)."""
     peak: datetime
-    """Flare peak intensity time (UTC)."""
-    end: datetime
-    """Flare end time (UTC)."""
-    goes_class: str
-    """GOES X-ray classification (A, B, C, M, or X)."""
-    loc_hgs: str
-    """Stonyhurst Heliographic Coordinates (HGS) location."""
-    loc_x: float
-    """Helioprojective Cartesian X coordinate (arcsec)."""
-    loc_y: float
-    """Helioprojective Cartesian Y coordinate (arcsec)."""
+    end: datetime | None
+    """None when the source list gives no end time."""
+    loc_x: float | None = None
+    """Helioprojective X (arcsec), or None when unknown."""
+    loc_y: float | None = None
+    """Helioprojective Y (arcsec), or None when unknown."""

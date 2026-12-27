@@ -1,27 +1,43 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
+
+OBSERVED = "observed"
+NOT_OBSERVED = "not_observed"
+UNKNOWN = "unknown"
+NOT_OPERATIONAL = "not_operational"
+STATUSES = (OBSERVED, NOT_OBSERVED, UNKNOWN, NOT_OPERATIONAL)
+
+
+@dataclass(frozen=True)
+class Window:
+    """A period when an instrument was taking data, and where it was pointing."""
+
+    start: datetime
+    end: datetime
+    xcen: float | None = None
+    ycen: float | None = None
+    xfov: float | None = None
+    yfov: float | None = None
+    flare_flag: bool = False
+
+    def contains(self, x: float, y: float) -> bool:
+        return abs(x - self.xcen) <= self.xfov / 2 and abs(y - self.ycen) <= self.yfov / 2
 
 
 @dataclass
 class InstrumentObservation:
-    """Represents an observation (or non-obsercation) of a solar flare by a specific instrument."""
+    """Whether one instrument observed one flare.
 
-    instrument: str
-    """Name of the instrument used for observation."""
-    observed: bool
-    """Whether the flare was observed by this instrument."""
+    Fractions are None when the status is unknown or not_operational, and always
+    None for instruments that take snapshots.
+    """
+
+    status: str
+    observed_rise: bool | None = None
+    observed_fall: bool | None = None
     frac_obs: float | None = None
-    """Fraction of the flare observed (overall)."""
     frac_obs_rise: float | None = None
-    """Fraction of the flare rise phase observed."""
     frac_obs_fall: float | None = None
-    """Fraction of the flare fall phase observed."""
-
-    def __post_init__(self):
-        if self.observed and all(
-            x is None for x in [self.frac_obs, self.frac_obs_rise, self.frac_obs_fall]
-        ):
-            raise ValueError("observed=True but all fraction values are None")
-        elif not self.observed and any(
-            x is not None for x in [self.frac_obs, self.frac_obs_rise, self.frac_obs_fall]
-        ):
-            raise ValueError("observed=False but fraction values are provided")
+    flare_flag: bool | None = None
+    spans: list = field(default_factory=list)
+    """[start, end] periods within the flare that were observed."""

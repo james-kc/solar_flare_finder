@@ -4,7 +4,7 @@ Version access for solar_flare_finder.
 The canonical version is defined in pyproject.toml.
 """
 
-from importlib.metadata import version, PackageNotFoundError
+from importlib.metadata import PackageNotFoundError, version
 
 try:
     __version__ = version("solar-flare-finder")

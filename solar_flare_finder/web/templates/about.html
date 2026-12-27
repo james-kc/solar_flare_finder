@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}About the data – Solar Flare Finder{% endblock %}
+{% block main %}
+<h1>About the data</h1>
+<p>{{ "{:,}".format(total) }} flares{% if total %}, from {{ first.strftime("%Y-%m-%d") }} to {{ last.strftime("%Y-%m-%d") }}{% endif %}. All times are UTC.</p>
+<h2>What “observed” means</h2>
+<p>An instrument observed a flare if it was taking data between the GOES start and end times and, if it only sees part of the Sun, the flare was inside its field of view. <strong>It does not mean that the data contains a usable signal.</strong> Check the data before you rely on it.</p>
+<ul>
+  <li><b>Not observed:</b> the instrument was not taking data, or was pointing elsewhere.</li>
+  <li><b>Unknown:</b> the flare has no position or end time, or the instrument's records are missing or not published yet.</li>
+  <li><b>Not operational:</b> before the instrument's launch or after the end of its mission.</li>
+</ul>
+<h2>Flares</h2>
+<p>Times and classes come from NOAA's science-quality GOES flare report. Classes can differ from older catalogues because NOAA has reprocessed the measurements. The most recent flares come from daily GOES files and are marked provisional.</p>
+<p>Positions come from the first of these that has one:</p>
+<ol>
+  <li><b>HEK:</b> located by LMSAL from extreme-ultraviolet images.</li>
+  <li><b>SWPC:</b> reported by NOAA's Space Weather Prediction Center. Typically tens of arcsec from the HEK position, but in a sample from eight months 11% differed by more than 200 arcsec.</li>
+  <li><b>XRS:</b> from the GOES X-ray sensor. Typically 45 to 60 arcsec from the HEK position, and often more than 100, which is wider than some IRIS and EIS fields of view.</li>
+</ol>
+<h2>Instruments</h2>
+<div class="scroll">
+<table>
+  <thead><tr><th scope="col">Source</th><th scope="col">Operating</th><th scope="col">Sees</th><th scope="col">Last updated</th><th scope="col">Problem</th></tr></thead>
+  <tbody>
+  {% for source in ["FLARES", "POSITIONS"] + (instruments | list) %}
+  {% set run = runs.get(source) %}{% set i = instruments.get(source) %}
+  <tr><th scope="row">{{ {"FLARES": "Flare list", "POSITIONS": "HEK positions"}.get(source, source) }}</th>
+    <td>{% if i %}{{ i.spec.operational_start.strftime("%Y-%m") }} to {{ i.spec.operational_end.strftime("%Y-%m") if i.spec.operational_end else "now" }}{% endif %}</td>
+    <td>{% if i %}{{ "part of the Sun" if i.spec.needs_pointing else "the full Sun" }}{% endif %}</td>
+    <td>{{ run.last_success.strftime("%Y-%m-%d %H:%M") if run and run.last_success else "never" }}</td>
+    <td>{{ "latest update failed" if run and run.error else "" }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p>EIS, IRIS and SOT spectropolarimeter records come from the Heliophysics Coverage Registry, XRT images and SOT filtergrams (until February 2016) from the Hinode image catalogues, RHESSI from its observing summaries and flare list, Fermi from the GBM position history, and MEGS-B from its published exposure hours.</p>
+<h2>Light curves</h2>
+<p>These are downloaded when someone first opens a flare. GOES comes from NOAA's science-quality files for the satellite that NOAA used for the flare, every 1 to 3 seconds, or every minute before March 2001. RHESSI is the 25–50 keV rate from its observing summaries, which are stored in coarse steps of 3 to 6% and can jump when its attenuators move. EVE is from the ESP photometer: its 1–70 Å and 260 Å channels.</p>
+<p>Flagged measurements are left out, as are RHESSI's times in Earth's shadow and the South Atlantic Anomaly. Measurements are averaged to about 1,000 points per curve, and EVE 260 Å over at least 5 seconds. Use the original files for analysis.</p>
+<h2>Background</h2>
+<p>This service grew out of James Kavanagh-Cranston's MSci thesis, <cite>Statistics of Multi-Instrument Observations of Solar Flares</cite>. The <a href="https://github.com/james-kc/solar_flare_finder">code is on GitHub</a>.</p>
+{% endblock %}

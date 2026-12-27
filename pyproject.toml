@@ -8,13 +8,15 @@ version = "0.1.0"
 description = "Statistics of multi-instrument observations of solar flares"
 authors = [{ name = "James Kavanagh-Cranston" }]
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "numpy",
-    "pandas",
+    "scipy",
+    "h5py",
     "astropy",
-    "sunpy[net]",
+    "sunpy",
     "fastapi",
+    "jinja2",
     "uvicorn",
     "sqlalchemy>=2.0",
 ]
@@ -22,8 +24,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest",
-    "pytest-cov",
-    "black",
+    "httpx",
+    "pandas",
+    "matplotlib",
     "ruff",
     "sphinx",
     "sphinx-rtd-theme",
@@ -39,9 +42,16 @@ doc = [
 solar-flare-finder = "solar_flare_finder.cli:main"
 
 [tool.setuptools]
-packages = ["solar_flare_finder"]
+packages.find.include = ["solar_flare_finder*"]
+package-data."solar_flare_finder.web" = ["templates/*", "static/*"]
 
-[tool.black]
+[tool.ruff]
 line-length = 100
-target-version = ['py38']
-include = '\.pyi?$'
+extend-exclude = ["dev/notebooks", "dev/testing.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

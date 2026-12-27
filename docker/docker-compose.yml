@@ -1,33 +1,31 @@
-version: "3.9"
+name: solar-flare-finder
+
+x-app: &app
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+  image: solar-flare-finder
+  volumes:
+    - flare_data:/app/data
+  restart: unless-stopped
 
 services:
-  flare-updater:
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile
-      args:
-        VERSION: ${VERSION}  # will come from environment
-    container_name: solar_flare_finder_updater
-    command: update
-    volumes:
-      - flare_data:/app/data
-    restart: "no"
-
-  flare-web:
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile
-      args:
-        VERSION: ${VERSION}  # will come from environment
-    container_name: solar_flare_finder_web
+  web:
+    <<: *app
     command: web
-    ports:
-      - "8000:8000"
+
+  daily:
+    <<: *app
+    command: daily
+
+  caddy:
+    image: caddy:2
+    command: caddy reverse-proxy --from ${SITE_DOMAIN:?set SITE_DOMAIN to your domain name} --to web:8000
+    ports: ["80:80", "443:443"]
     volumes:
-      - flare_data:/app/data
-    depends_on:
-      - flare-updater
+      - caddy_data:/data
+    restart: unless-stopped
 
 volumes:
   flare_data:
-    driver: local
+  caddy_data:

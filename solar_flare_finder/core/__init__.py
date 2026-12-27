@@ -1,7 +1,5 @@
+from .constants import InstrumentSpec
 from .flare import SolarFlare
-from .observation import InstrumentObservation
+from .observation import InstrumentObservation, Window
 
-__all__ = [
-    "SolarFlare",
-    "InstrumentObservation",
-]
+__all__ = ["InstrumentObservation", "InstrumentSpec", "SolarFlare", "Window"]

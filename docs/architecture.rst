@@ -41,7 +41,7 @@ It must not depend on the database, SunPy, or web frameworks.
 Typical contents include:
 
 - Flare classification logic (GOES classes, ordering)
-- Validation rules (e.g. observed implies non-zero coverage)
+- Matching: whether an instrument observed a flare, and how much of it
 - Time window logic (rise, peak, decay)
 - Domain-level constants and metadata
 
@@ -58,9 +58,12 @@ observe solar flares.
 
 Each instrument module is responsible for:
 
-- Determining whether the instrument was operational
+- Stating when the instrument was operational
 - Querying mission-specific data (e.g. via SunPy)
-- Computing observation statistics for a flare
+- Reporting when it was observing and where it pointed
+
+Instruments do not decide whether a flare was observed. ``core.matching`` does
+that in the same way for all of them.
 
 Each instrument exposes a consistent interface, allowing the pipeline to treat
 all instruments uniformly.
@@ -99,7 +102,6 @@ It contains:
 - SQLAlchemy ORM models
 - Database constraints and relationships
 - Session and engine setup
-- Persistence-level validation
 
 This layer does not contain scientific logic and does not know how observation
 statistics are computed.
@@ -118,8 +120,9 @@ Responsibilities include:
 - Filtering, pagination, and serialization
 - Pydantic schemas for API responses
 
-The web layer depends on ``storage`` but does not access instrument or pipeline
-internals.
+The web layer depends on ``storage`` and reads the list of instruments. It does
+not use the pipeline, except to download the light curves when a flare is first
+opened.
 
 
 Dependency Rules
@@ -138,7 +141,7 @@ The allowed dependency flow is strictly one-directional:
     web
 
 The ``storage`` package is used by ``pipeline`` and ``web``, but does not depend on
-any other project modules.
+any project module except ``core``.
 
 Disallowed dependencies include:
 
