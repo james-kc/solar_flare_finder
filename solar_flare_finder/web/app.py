@@ -1,16 +1,20 @@
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
 from typing import Annotated
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+from anyio import CapacityLimiter, to_thread
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, Response, StreamingResponse
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from starlette.datastructures import MutableHeaders
 
 from solar_flare_finder.core.utils import now
 from solar_flare_finder.instruments import INSTRUMENTS
@@ -26,6 +30,13 @@ PAGE_SIZE = 50
 STALE = timedelta(days=2)
 # Each download uses about 100 MB of memory and one of the threads that serve pages.
 downloads = BoundedSemaphore(2)
+# CSV downloads take turns on their own threads, so that many at once cannot hold up the pages.
+csv_threads = CapacityLimiter(2)
+# New downloads that one visitor can start in an hour, so that a crawler cannot flood the archives.
+HOURLY_DOWNLOADS = 60
+HOURLY_DOWNLOADS_ALL = 300  # by everyone together
+started: dict[datetime, Counter] = {}
+counting = Lock()
 LABELS = {
     "start": "From",
     "end": "To",
@@ -40,7 +51,40 @@ LABELS = {
 app = FastAPI(
     title="Solar Flare Finder",
     description="Find solar flares that several instruments observed at the same time.",
+    docs_url=None,  # served below, without scripts from another site
+    redoc_url=None,
+    redirect_slashes=False,  # they would go to whatever site name the visitor sent
 )
+
+
+class SecurityHeaders:
+    """Added to every response. Not @app.middleware, which gets in the way of streaming."""
+
+    # The bars and shaded cells are placed with style attributes.
+    POLICY = (
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; "
+        "frame-ancestors 'none'"
+    )
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("Content-Security-Policy", self.POLICY)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["X-Frame-Options"] = "DENY"
+                # The flare page needs it for the way back to the results.
+                headers["Referrer-Policy"] = "same-origin"
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+app.add_middleware(SecurityHeaders)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(HERE / "templates")
 templates.env.globals["instruments"] = INSTRUMENTS
@@ -62,7 +106,7 @@ PageNumber = Annotated[int, Query(ge=1, le=100000)]
 
 
 def get_flare(session: Session, flare_id: int) -> Flare:
-    flare = session.get(Flare, flare_id) if flare_id < 10**13 else None
+    flare = session.get(Flare, flare_id) if 0 < flare_id < 10**13 else None
     if not flare:
         raise HTTPException(404, "No such flare")
     return flare
@@ -74,6 +118,42 @@ def seconds(time: datetime) -> float:
 
 def runs(session: Session) -> dict[str, UpdateRun]:
     return {r.source: r for r in session.scalars(select(UpdateRun))}
+
+
+def over_limit(visitor: str) -> bool:
+    """Count a new download, unless this visitor or everyone together had too many this hour."""
+    hour = now().replace(minute=0, second=0, microsecond=0)
+    with counting:
+        if hour not in started:
+            started.clear()
+            started[hour] = Counter()
+        counts = started[hour]
+        if counts[visitor] >= HOURLY_DOWNLOADS or counts.total() >= HOURLY_DOWNLOADS_ALL:
+            return True
+        counts[visitor] += 1
+        return False
+
+
+@app.get("/robots.txt", response_class=PlainTextResponse, include_in_schema=False)
+def robots():
+    return "User-agent: *\nDisallow: /api/\nDisallow: /flares.csv\n"
+
+
+@app.get("/docs", include_in_schema=False)
+def docs_page():
+    static = templates.env.globals["static"]
+    page = get_swagger_ui_html(
+        openapi_url=app.openapi_url,
+        title="API – Solar Flare Finder",
+        swagger_js_url=static("swagger/swagger-ui-bundle.js"),
+        swagger_css_url=static("swagger/swagger-ui.css"),
+        swagger_favicon_url=static("logo.svg"),
+    )
+    # It starts from a script inside the page, which nothing from a visitor can reach.
+    page.headers["Content-Security-Policy"] = SecurityHeaders.POLICY.replace(
+        "script-src 'self'", "script-src 'self' 'unsafe-inline'"
+    )
+    return page
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
@@ -92,6 +172,8 @@ def search_page(request: Request, session: Db, page: PageNumber = 1):
             f"{LABELS.get(x['loc'][0], x['loc'][0])}: {x['msg'].removeprefix('Value error, ')}"
             for x in e.errors()
         ]
+    if search:
+        values["observed_by"] = search.observed_by  # without repeats
     total = count(session, search) if search else 0
     pages = max(1, -(-total // PAGE_SIZE))
     page = min(page, pages)
@@ -158,7 +240,10 @@ def flare_page(request: Request, session: Db, flare_id: int):
     for w in flare.windows:
         bars[w.instrument].append(place(w.start, w.end))
     times = (flare.flare_start, flare.flare_peak, flare.flare_end)
-    came_from = urlsplit(request.headers.get("referer", ""))
+    try:
+        came_from = urlsplit(request.headers.get("referer", ""))
+    except ValueError:  # not a real address
+        came_from = urlsplit("")
     return templates.TemplateResponse(
         request,
         "flare.html",
@@ -170,6 +255,8 @@ def flare_page(request: Request, session: Db, flare_id: int):
             "marks": [place(t) for t in times if t],
             "search": came_from.query if came_from.path == "/" else "",
         },
+        # The way back is different for each visitor, so a proxy must not share the page.
+        headers={"Cache-Control": "private, no-cache"},
     )
 
 
@@ -186,9 +273,10 @@ def about_page(request: Request, session: Db):
 def download(search: Filters):
     """Every matching flare as CSV, with one row per flare."""
 
-    def lines():
-        with sessions() as session:
-            yield from csv_lines(session, search)
+    async def lines():
+        rows = csv_lines(sessions, search)
+        while (text := await to_thread.run_sync(next, rows, None, limiter=csv_threads)) is not None:
+            yield text
 
     headers = {"Content-Disposition": 'attachment; filename="solar_flares.csv"'}
     return StreamingResponse(lines(), media_type="text/csv", headers=headers)
@@ -219,10 +307,13 @@ def api_flare(session: Db, flare_id: int):
 @app.get(
     "/api/flares/{flare_id}/lightcurve",
     response_model=LightCurvesOut,
-    responses={503: {"description": "Too many downloads. Try again after Retry-After seconds"}},
+    responses={
+        429: {"description": "Too many new flares this hour. Try again after Retry-After seconds"},
+        503: {"description": "Too many downloads. Try again after Retry-After seconds"},
+    },
     tags=["data"],
 )
-def api_light_curve(session: Db, flare_id: int):
+def api_light_curve(request: Request, session: Db, flare_id: int):
     """X-ray and extreme-ultraviolet measurements. The first request for a flare is slow."""
     flare = get_flare(session, flare_id)
     data = light_curves.stored(session, flare)
@@ -230,6 +321,8 @@ def api_light_curve(session: Db, flare_id: int):
         if not downloads.acquire(blocking=False):
             raise HTTPException(503, "Busy with other downloads", {"Retry-After": "5"})
         try:
+            if over_limit(request.client.host):
+                raise HTTPException(429, "Too many new flares this hour", {"Retry-After": "3600"})
             data = light_curves.save(session, flare)
         finally:
             downloads.release()
@@ -244,7 +337,8 @@ def api_instruments(session: Db):
         vars(i.spec)
         | {
             "last_success": getattr(done.get(code), "last_success", None),
-            "error": getattr(done.get(code), "error", None),
+            # The full message can name files and addresses, so it stays in the database and log.
+            "error": "latest update failed" if getattr(done.get(code), "error", None) else None,
         }
         for code, i in INSTRUMENTS.items()
     ]

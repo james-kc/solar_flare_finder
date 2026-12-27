@@ -13,6 +13,8 @@ services:
   web:
     <<: *app
     command: web
+    environment:
+      FORWARDED_ALLOW_IPS: "*"  # only Caddy can reach it, and it passes on each visitor's address
 
   daily:
     <<: *app

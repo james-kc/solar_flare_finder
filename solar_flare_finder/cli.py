@@ -40,8 +40,8 @@ def main() -> None:
     elif args.command == "export":
         from solar_flare_finder.web.filters import Search, csv_lines
 
-        with sessions() as session, open(args.file, "w", newline="") as file:
-            file.writelines(csv_lines(session, Search()))
+        with open(args.file, "w", newline="") as file:
+            file.writelines(csv_lines(sessions, Search()))
 
 
 if __name__ == "__main__":

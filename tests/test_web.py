@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -9,6 +10,7 @@ from solar_flare_finder.pipeline import light_curves
 from solar_flare_finder.pipeline.build_flare_list import flare_row
 from solar_flare_finder.storage.models import Flare, Observation, ObservationWindow, UpdateRun
 from solar_flare_finder.web import app as app_module
+from solar_flare_finder.web import filters
 from solar_flare_finder.web.app import app, downloads, sessions
 
 client = TestClient(app)
@@ -45,7 +47,8 @@ def test_filters():
 
 
 @pytest.mark.parametrize(
-    "query", ["min_class=Q1", "min_class=Mx", "observed_by=HST", "start=x", "position=x"]
+    "query",
+    ["min_class=Q1", "min_class=Mx", "observed_by=HST", "start=x", "position=x", "end=9999-12-31"],
 )
 def test_bad_input(query):
     assert client.get(f"/api/flares?{query}").status_code == 422
@@ -189,9 +192,15 @@ def test_unchecked_flares_and_the_way_back():
         session.commit()
 
 
+def test_flare_page_is_not_shared_and_survives_a_bad_referer():
+    reply = client.get("/flares/1", headers={"referer": "http://[bad/?a"})
+    assert reply.status_code == 200 and "private" in reply.headers["Cache-Control"]
+
+
 def test_missing_flare():
     assert client.get("/flares/99").status_code == 404
-    assert client.get("/api/flares/99999999999999999999").status_code == 404
+    for id in ("99999999999999999999", "-99999999999999999999"):
+        assert client.get(f"/api/flares/{id}").status_code == 404
 
 
 def test_health_fails_when_out_of_date():
@@ -200,3 +209,60 @@ def test_health_fails_when_out_of_date():
         session.add(UpdateRun(source="FLARES", last_attempt=PEAK, last_success=datetime.now()))
         session.commit()
     assert client.get("/health").status_code == 200
+
+
+def test_csv_holds_no_connection_while_sending(monkeypatch):
+    monkeypatch.setattr(filters, "CSV_BATCH", 1)
+    pool = sessions.kw["bind"].pool
+    before, sent = pool.checkedout(), []
+    for text in filters.csv_lines(sessions, filters.Search()):
+        assert pool.checkedout() == before
+        sent.append(text)
+    assert "".join(sent) == client.get("/flares.csv").text and len(sent) == 3
+
+
+def test_repeated_instruments_count_once():
+    assert filters.Search(observed_by=["IRIS", "XRT", "IRIS"]).observed_by == ["IRIS", "XRT"]
+    assert client.get("/?" + "observed_by=IRIS&" * 1500).text.count("observed_by=IRIS") < 100
+
+
+def test_each_visitor_has_a_download_limit(monkeypatch):
+    monkeypatch.setattr(app_module, "HOURLY_DOWNLOADS", 1)
+    monkeypatch.setattr(app_module, "started", {})
+    monkeypatch.setattr(light_curves, "save", lambda session, flare: "{}")
+    codes = [client.get("/api/flares/2/lightcurve").status_code for _ in range(3)]
+    assert codes == [200, 429, 429]  # and the refusals gave back their download slots
+    monkeypatch.setattr(app_module, "HOURLY_DOWNLOADS_ALL", 2)  # refusals do not count
+    other = TestClient(app, client=("other", 1))
+    assert other.get("/api/flares/2/lightcurve").status_code == 200
+    third = TestClient(app, client=("third", 1))
+    assert third.get("/api/flares/2/lightcurve").status_code == 429
+
+
+def test_robots_and_docs():
+    assert "Disallow: /api/" in client.get("/robots.txt").text
+    page = client.get("/docs").text
+    assert "https://" not in page
+    for address in re.findall(r'(?:src|href)="([^"]+)"', page):
+        assert client.get(address).status_code == 200
+
+
+def test_error_details_are_not_public():
+    with sessions() as session:
+        session.add(UpdateRun(source="EIS", last_attempt=PEAK, error="OSError: /secret/path"))
+        session.commit()
+    reply = client.get("/api/instruments")
+    assert "secret" not in reply.text and "latest update failed" in reply.text
+
+
+@pytest.mark.parametrize("path", ["/", "/flares/1", "/flares.csv", "/static/site.js", "/none"])
+def test_security_headers(path):
+    reply = client.get(path)
+    assert reply.headers["X-Content-Type-Options"] == "nosniff"
+    assert "script-src 'self';" in reply.headers["Content-Security-Policy"]
+    assert "<script>" not in reply.text  # the policy would block it
+
+
+def test_no_redirect_to_the_name_a_visitor_sent():
+    reply = client.get("/about/", headers={"host": "evil.example"}, follow_redirects=False)
+    assert reply.status_code == 404

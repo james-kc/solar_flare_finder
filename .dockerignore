@@ -3,4 +3,5 @@
 !README.md
 !solar_flare_finder
 !docker/entrypoint.sh
+!docker/requirements.txt
 **/__pycache__

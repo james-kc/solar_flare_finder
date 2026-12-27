@@ -39,6 +39,12 @@ docker compose -f docker/docker-compose.yml run -d daily backfill --instrument I
 
 The daily job also writes `flares.db.backup` next to the database. **Copy it to another machine**, because it does not protect you if the server is lost. Point an uptime monitor at `/health`, which fails if the flare list is two days out of date.
 
+To run it without Docker, for example in Proxmox containers behind a Cloudflare Tunnel, start from the two files in `deploy/`.
+
+Each visitor can start 60 new light curve downloads an hour, counted by address, and all visitors together 300. If you use your own proxy instead of the Docker setup, start uvicorn with `--host 127.0.0.1` and have the proxy set `X-Forwarded-For`, replacing any value the visitor sent. If the proxy is not on the same machine, also set `FORWARDED_ALLOW_IPS` to its address. Otherwise all visitors share one limit.
+
+`docker/requirements.txt` fixes the package versions. To get security updates, change the versions there, run the tests and rebuild.
+
 ## Add an instrument
 
 1. Write a class in `solar_flare_finder/instruments/` with a `spec` and a `windows(start, end)` method that says when the instrument was taking data and where it pointed. `iris.py` is a short example.

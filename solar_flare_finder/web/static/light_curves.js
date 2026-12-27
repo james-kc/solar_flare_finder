@@ -22,6 +22,10 @@
       await new Promise((done) => setTimeout(done, 1000 * (reply.headers.get("Retry-After") || 5)));
       return load();
     }
+    if (reply.status === 429) {
+      status.textContent = "Many new flares were opened in the last hour. Try this one again later.";
+      return null;
+    }
     if (!reply.ok) throw new Error(reply.status);
     return reply.json();
   }
@@ -283,7 +287,7 @@
     new ResizeObserver(() => { drag = null; zoom(view); }).observe(svg);
   }
 
-  load().finally(() => loading.remove()).then(show).catch((error) => {
+  load().finally(() => loading.remove()).then((data) => data && show(data)).catch((error) => {
     console.error(error);
     status.textContent = "The light curves could not be loaded. Reload the page to try again.";
   });

@@ -20,6 +20,8 @@ Blank = BeforeValidator(lambda v: None if v == "" else v)
 # shortcut: takes the Sun's radius as 960 all year, off by up to 2%. Use the date if that matters.
 POSITIONS = {"centre": (0, 480), "middle": (480, 831.38), "limb": (831.38, float("inf"))}
 
+CSV_BATCH = 1000
+
 FLARE_COLUMNS = (
     "id",
     "flare_start",
@@ -53,7 +55,9 @@ def class_flux(goes_class: str) -> float:
 
 class Search(BaseModel):
     start: Annotated[date | None, Blank] = Field(None, description="First day (UTC)")
-    end: Annotated[date | None, Blank] = Field(None, description="Last day, inclusive (UTC)")
+    end: Annotated[date | None, Blank] = Field(
+        None, lt=date.max, description="Last day, inclusive (UTC)"
+    )
     min_class: Annotated[str | None, Blank] = Field(None, description="For example C, M1.5 or X2")
     position: Annotated[Literal[tuple(POSITIONS)] | None, Blank] = Field(
         None,
@@ -100,7 +104,7 @@ class Search(BaseModel):
         for code in value:
             if code not in INSTRUMENTS:
                 raise ValueError(f"unknown instrument {code}, use {', '.join(INSTRUMENTS)}")
-        return value
+        return list(dict.fromkeys(value))  # each one adds a subquery, so repeats would be slow
 
     def apply(self, query: Select) -> Select:
         if self.start:
@@ -169,8 +173,12 @@ class _Echo:
         return value
 
 
-def csv_lines(session, search: Search):
-    """The matching flares as CSV, one row per flare, oldest first unless sorted."""
+def csv_lines(sessions, search: Search):
+    """The matching flares as CSV, one row per flare, oldest first unless sorted.
+
+    Yields many rows at a time, and never while a session is open: a visitor who stops
+    reading would keep its connection, and a few of those would stop the whole site.
+    """
     writer = csv.writer(_Echo(), lineterminator="\n")
     names = [f"{code}_{column}" for code in INSTRUMENTS for column in OBSERVATION_COLUMNS]
     yield writer.writerow([c.strip("_") for c in FLARE_COLUMNS] + names + ["RHESSI_flare_flag"])
@@ -182,12 +190,20 @@ def csv_lines(session, search: Search):
             return value.isoformat()
         return round(value, 5) if isinstance(value, float) and abs(value) > 0.01 else value
 
-    query = search.apply(select(Flare)).options(selectinload(Flare.observations))
-    query = search.order(query, default="peak").execution_options(yield_per=1000)
-    for flare in session.scalars(query):
+    def line(flare):
         by_code = flare.results
         row = [cell(getattr(flare, c)) for c in FLARE_COLUMNS]
         for code in INSTRUMENTS:
             row += [cell(getattr(by_code.get(code), c, None)) for c in OBSERVATION_COLUMNS]
         row.append(cell(getattr(by_code.get("RHESSI"), "flare_flag", None)))
-        yield writer.writerow(row)
+        return writer.writerow(row)
+
+    with sessions() as session:
+        ids = session.scalars(search.order(search.apply(select(Flare.id)), default="peak")).all()
+    for i in range(0, len(ids), CSV_BATCH):
+        batch = ids[i : i + CSV_BATCH]
+        query = select(Flare).where(Flare.id.in_(batch)).options(selectinload(Flare.observations))
+        with sessions() as session:
+            lines = {flare.id: line(flare) for flare in session.scalars(query)}
+        # An update can remove a flare during the download.
+        yield "".join(lines[id] for id in batch if id in lines)
