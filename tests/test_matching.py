@@ -6,9 +6,9 @@ from solar_flare_finder.core import InstrumentSpec, SolarFlare, Window
 from solar_flare_finder.core.matching import match
 
 T = datetime(2013, 11, 9, 23, 50)  # the test flare crosses midnight
-FULL_SUN = InstrumentSpec("A", datetime(2010, 1, 1), datetime(2020, 1, 1), has_flare_flag=True)
-POINTED = InstrumentSpec("B", datetime(2010, 1, 1), None, needs_pointing=True)
-CAMERA = InstrumentSpec("C", datetime(2010, 1, 1), None, needs_pointing=True, snapshots=True)
+FULL_SUN = InstrumentSpec("A", "M", datetime(2010, 1, 1), datetime(2020, 1, 1), has_flare_flag=True)
+POINTED = InstrumentSpec("B", "M", datetime(2010, 1, 1), None, needs_pointing=True)
+CAMERA = InstrumentSpec("C", "M", datetime(2010, 1, 1), None, needs_pointing=True, snapshots=True)
 
 
 def at(minutes):

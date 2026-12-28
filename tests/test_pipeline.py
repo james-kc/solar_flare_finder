@@ -19,7 +19,7 @@ HEADER = (
 
 
 class Fake(Instrument):
-    spec = InstrumentSpec("FAKE", datetime(2010, 1, 1), None, needs_pointing=True)
+    spec = InstrumentSpec("FAKE", "Fake", datetime(2010, 1, 1), None, needs_pointing=True)
     error = None
 
     def windows(self, start, end):

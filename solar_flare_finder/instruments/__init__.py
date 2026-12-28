@@ -11,3 +11,8 @@ INSTRUMENTS = {
     cls.spec.code: cls()
     for cls in (RHESSI, FERMI, AIA, HMI, MEGSA, MEGSB, ESP, EIS, XRT, SOT, IRIS)
 }
+
+# The codes of each mission's instruments, such as {"SDO": ["AIA", "HMI", ...]}
+MISSIONS: dict[str, list[str]] = {}
+for _code, _instrument in INSTRUMENTS.items():
+    MISSIONS.setdefault(_instrument.spec.mission, []).append(_code)

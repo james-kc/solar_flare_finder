@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from solar_flare_finder.instruments.base import NoData
 from solar_flare_finder.pipeline import light_curves
@@ -115,6 +116,116 @@ def test_pages_keep_the_search(monkeypatch):
     assert "min_class=C1&amp;observed_by=IRIS&page=1#results" in page
     assert 'aria-current="page">2</a>' in page and ">Next<" not in page
     assert "Go to page" not in page  # only for long lists
+
+
+@pytest.fixture
+def sdo():
+    """Flare 1 with a different result for each of SDO's instruments but ESP, which has none."""
+    results = (("AIA", "observed", 0.9), ("HMI", "not_observed", 0), ("MEGSB", "unknown", None))
+    with sessions() as session:
+        flare = session.get(Flare, 1)
+        added = [
+            Observation(flare_id=1, instrument=code, status=status, frac_obs=fraction)
+            for code, status, fraction in (*results, ("MEGSA", "observed", 1))
+        ]
+        flare.observations += added
+        session.commit()
+        yield
+        for observation in added:
+            session.delete(observation)
+        session.commit()
+
+
+def headings(page):
+    """The text of each column heading, without the arrows and the hidden words."""
+    head = re.search("<thead>.*</thead>", page, re.S)[0]
+    head = re.sub(r"<span.*?</span>", "", head)
+    return [re.sub("<.*?>", "", h).strip() for h in re.findall("<th .*?</th>", head, re.S)]
+
+
+def test_closed_missions_count_their_instruments(sdo):
+    page = client.get("/").text
+    assert headings(page) == ["Peak (UTC)", "Class", "RHESSI", "FERMI", "SDO", "Hinode", "IRIS"]
+    assert (
+        "2 of 5: AIA observed, HMI not observed, MEGSA observed, MEGSB unknown, "
+        "ESP not checked yet</span>" in page
+    )
+    assert "1 of 3: EIS not checked yet, XRT observed, SOT not checked yet</span>" in page
+
+
+def test_stored_not_operational_is_kept_when_the_dates_change(sdo):
+    with sessions() as session:
+        session.scalars(
+            select(Observation).filter_by(flare_id=1, instrument="MEGSB")
+        ).one().status = "not_operational"
+        session.commit()
+    assert "MEGSB not operating" in client.get("/").text
+    assert client.get("/?open=SDO").text.count('<td class="off">') == 1
+
+
+def test_stopped_instruments_still_count():
+    with sessions() as session:
+        peak = datetime(2016, 1, 5)
+        times = peak - timedelta(minutes=5), peak, peak + timedelta(minutes=5)
+        session.add(Flare(**flare_row(4, *times, "C1.0", 1e-6)))
+        session.flush()
+        session.add(Observation(flare_id=4, instrument="AIA", status="observed", frac_obs=1))
+        session.commit()
+    try:
+        page = client.get("/?start=2016-01-01").text
+        assert "1 of 5: AIA observed, HMI not checked yet, MEGSA not operating," in page
+        opened = client.get("/?start=2016-01-01&open=SDO").text
+        assert "MEGSA" in headings(opened)
+    finally:
+        with sessions() as session:
+            session.delete(session.get(Flare, 4))
+            session.commit()
+
+
+@pytest.mark.parametrize(
+    ("year", "missions"),
+    [
+        (1999, []),
+        (2005, ["RHESSI"]),
+        (2009, ["RHESSI", "FERMI", "Hinode"]),
+        (2012, ["RHESSI", "FERMI", "SDO", "Hinode"]),
+        (2020, ["FERMI", "SDO", "Hinode", "IRIS"]),
+    ],
+)
+def test_missions_are_hidden_by_operating_dates(year, missions):
+    with sessions() as session:  # with no results loaded
+        session.add(Flare(**flare_row(5, *[datetime(year, 6, 1)] * 2, None, "C1.0", 1e-6)))
+        session.commit()
+    try:
+        page = client.get(f"/?start={year}-06-01&end={year}-06-01").text
+        assert headings(page)[2:] == missions
+        assert ("No instrument listed here was operating" in page) == (not missions)
+        assert ("not checked yet</td>" in page) == bool(missions)
+    finally:
+        with sessions() as session:
+            session.delete(session.get(Flare, 5))
+            session.commit()
+
+
+def test_missions_open_together_and_stay_open(monkeypatch):
+    monkeypatch.setattr(app_module, "PAGE_SIZE", 1)
+    page = client.get("/?min_class=C1&open=SDO&open=Hinode&open=Nonsense&page=2").text
+    sdo, hinode = ["AIA", "HMI", "MEGSA", "MEGSB", "ESP"], ["EIS", "XRT", "SOT"]
+    assert headings(page)[2:] == ["RHESSI", "FERMI", "SDO", "Hinode", "IRIS", *sdo, *hinode]
+    both = "min_class=C1&amp;open=SDO&amp;open=Hinode"
+    assert f"/?{both}&page=1#results" in page  # another page
+    assert f"/?{both}&amp;sort=-AIA#results" in page  # an instrument's heading sorts by it
+    assert "/?min_class=M1&amp;open=SDO&amp;open=Hinode" in page  # another class
+    form = page[page.index("<form") : page.index("</form>")]
+    assert re.findall('type="hidden" name="open" value="(.*?)"', form) == ["SDO", "Hinode"]
+    # Closing one leaves the other open, on the same page.
+    assert "/?min_class=C1&amp;open=Hinode&amp;page=2#results" in page
+
+
+def test_filtering_by_an_instrument_opens_its_mission():
+    page = client.get("/?observed_by=XRT").text
+    assert headings(page)[-3:] == ["EIS", "XRT", "SOT"] and "AIA" not in headings(page)
+    assert "open=Hinode" not in page  # so it closes again without the filter
 
 
 def test_blank_form_shows_everything():

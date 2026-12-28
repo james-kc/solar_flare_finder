@@ -33,7 +33,7 @@ HMI_BAD = 0x80000000 | 0x00000200  # no image, eclipse
 class AIA(Instrument):
     """Checks one 193 Å image a minute. The other EUV channels run alongside it."""
 
-    spec = InstrumentSpec("AIA", datetime(2010, 5, 13), None)
+    spec = InstrumentSpec("AIA", "SDO", datetime(2010, 5, 13), None)
 
     def windows(self, start, end):
         reply = _query("aia.lev1_euv_12s", start, end, "@1m][193]")
@@ -44,7 +44,7 @@ class AIA(Instrument):
 class HMI(Instrument):
     """Checks the magnetograms, which are made every 45 seconds."""
 
-    spec = InstrumentSpec("HMI", datetime(2010, 4, 30), None)
+    spec = InstrumentSpec("HMI", "SDO", datetime(2010, 4, 30), None)
 
     def windows(self, start, end):
         reply = _query("hmi.M_45s", start, end, "]")

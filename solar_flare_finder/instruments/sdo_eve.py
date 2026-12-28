@@ -21,7 +21,7 @@ ESP_FINAL = timedelta(days=5)  # until then, each daily file is replaced every d
 class MEGSA(Instrument):
     """MEGS-A observed the full Sun continuously until it failed."""
 
-    spec = InstrumentSpec("MEGSA", datetime(2010, 4, 30), datetime(2014, 5, 27))
+    spec = InstrumentSpec("MEGSA", "SDO", datetime(2010, 4, 30), datetime(2014, 5, 27))
 
     def windows(self, start, end):
         return [Window(self.spec.operational_start, self.spec.operational_end)]
@@ -30,7 +30,7 @@ class MEGSA(Instrument):
 class MEGSB(Instrument):
     """MEGS-B is exposed for a few hours a day to slow its degradation."""
 
-    spec = InstrumentSpec("MEGSB", datetime(2010, 4, 30), None)
+    spec = InstrumentSpec("MEGSB", "SDO", datetime(2010, 4, 30), None)
 
     def windows(self, start, end):
         exposures = _exposures(today())
@@ -69,7 +69,7 @@ def parse_exposures(text: str) -> dict[datetime, list[Window]]:
 class ESP(Instrument):
     """EVE's photometer observes the full Sun continuously, except in eclipse."""
 
-    spec = InstrumentSpec("ESP", datetime(2010, 4, 30), None)
+    spec = InstrumentSpec("ESP", "SDO", datetime(2010, 4, 30), None)
     recheck = False  # the files are 11 MB a day and do not change once final
 
     def windows(self, start, end):

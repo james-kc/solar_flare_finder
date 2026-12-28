@@ -65,7 +65,7 @@ Each visitor can start 60 new light curve downloads an hour, counted by address,
 
 ## Add an instrument
 
-1. Write a class in `solar_flare_finder/instruments/` with a `spec` and a `windows(start, end)` method that says when the instrument was taking data and where it pointed. `iris.py` is a short example.
+1. Write a class in `solar_flare_finder/instruments/` with a `spec`, which names its mission, and a `windows(start, end)` method that says when the instrument was taking data and where it pointed. `iris.py` is a short example.
 2. Add it to the list in `solar_flare_finder/instruments/__init__.py`.
 3. Add a test with a small sample of its data to `tests/test_instruments.py`.
 4. Run `solar-flare-finder backfill --instrument NAME`.

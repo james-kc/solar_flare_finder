@@ -106,10 +106,44 @@ def test_filters_stay_in_place_when_the_results_change(page):
     assert page.evaluate("scrollY") == 300 and chip.bounding_box()["y"] == before
 
 
-def test_no_instrument_is_cut_off(page):
-    page.goto("/")
+@pytest.mark.parametrize("query", ["", "open=SDO", "open=SDO&open=Hinode"])
+def test_no_instrument_is_cut_off(page, query):
+    page.goto(f"/?{query}")
     # Either side of the widths where the layout changes in style.css, and a phone.
     for width in (1440, 1190, 1180, 870, 860, 390):
         page.set_viewport_size({"width": width, "height": 900})
         hidden = page.locator(".sheet").evaluate("e => e.scrollWidth - e.clientWidth")
         assert hidden == 0, f"{hidden} px cut off at {width} px"
+
+
+def test_missions_open_without_javascript(site):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chrome")
+        page = browser.new_page(base_url=site, java_script_enabled=False)
+        page.set_default_timeout(5000)
+        page.goto("/")
+        aia = page.locator("tbody td", has_text="AIA").first
+        expect(aia).to_be_hidden()
+        page.get_by_role("link", name="SDO (show its instruments)").click()
+        page.get_by_role("link", name="Hinode (show its instruments)").click()
+        for name in ("AIA", "XRT"):
+            expect(page.get_by_role("columnheader", name=name)).to_be_visible()
+        page.get_by_role("link", name="SDO (hide its instruments)").click()
+        expect(page.get_by_role("columnheader", name="AIA")).to_have_count(0)
+        expect(page.get_by_role("columnheader", name="XRT")).to_be_visible()
+        # A phone still lists every instrument, and not the count.
+        page.set_viewport_size({"width": 390, "height": 900})
+        expect(page.locator("tbody .folded .short", has_text="AIA")).to_be_visible()
+        expect(page.locator("td.closed")).to_be_hidden()
+        browser.close()
+
+
+def test_sort_list_is_only_for_phones(page):
+    page.goto("/?sort=-class")
+    page.locator(".toggle").evaluate("e => e.click()")  # open the filters at every width
+    for width, shown in ((1440, False), (870, False), (390, True)):
+        page.set_viewport_size({"width": width, "height": 900})
+        expect(page.locator(".sort-by")).to_be_visible(visible=shown)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.locator('.chip:has([value="IRIS"])').click()
+    page.wait_for_url("**observed_by=IRIS**sort=-class**")  # hidden, but still keeps the order

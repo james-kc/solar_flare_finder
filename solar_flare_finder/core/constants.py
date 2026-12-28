@@ -52,6 +52,7 @@ class InstrumentSpec:
     """
 
     code: str
+    mission: str
     operational_start: datetime
     operational_end: datetime | None
     needs_pointing: bool = False
@@ -59,3 +60,8 @@ class InstrumentSpec:
     snapshots: bool = False
     """Takes separate exposures, so the fraction of time covered is not meaningful."""
     has_flare_flag: bool = False
+
+    def operating(self, time: datetime) -> bool:
+        return self.operational_start <= time and (
+            self.operational_end is None or time <= self.operational_end
+        )

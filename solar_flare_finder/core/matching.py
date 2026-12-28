@@ -20,7 +20,7 @@ MINUTE = timedelta(minutes=1)
 def match(flare: SolarFlare, spec: InstrumentSpec, windows: list[Window]) -> InstrumentObservation:
     start, peak, end = flare.start, flare.peak, flare.end
 
-    if peak < spec.operational_start or (spec.operational_end and peak > spec.operational_end):
+    if not spec.operating(peak):
         return InstrumentObservation(NOT_OPERATIONAL)
     if end is None:
         return InstrumentObservation(UNKNOWN)
