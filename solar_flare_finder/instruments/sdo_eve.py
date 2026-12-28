@@ -1,13 +1,21 @@
 import csv
+import gzip
+import io
+import re
 from datetime import datetime, timedelta
 from functools import lru_cache
 
+from astropy.io import fits
+
 from solar_flare_finder.core import InstrumentSpec, Window
+from solar_flare_finder.core.utils import now
 
 from .base import Instrument, NoData, days
-from .sources import fetch, today
+from .sources import fetch, flag_runs, listing, today
 
 EXPOSURE_HOURS = "https://lasp.colorado.edu/eve/data_access/evewebdata/interactive/megsb_daily_exposure_hours.csv"
+ESP_DAILY = "https://lasp.colorado.edu/eve/data_access/eve_data/products/level1/esp"
+ESP_FINAL = timedelta(days=5)  # until then, each daily file is replaced every day
 
 
 class MEGSA(Instrument):
@@ -56,3 +64,40 @@ def parse_exposures(text: str) -> dict[datetime, list[Window]]:
                 )
             )
     return out
+
+
+class ESP(Instrument):
+    """EVE's photometer observes the full Sun continuously, except in eclipse."""
+
+    spec = InstrumentSpec("ESP", datetime(2010, 4, 30), None)
+    recheck = False  # the files are 11 MB a day and do not change once final
+
+    def windows(self, start, end):
+        return [w for day in days(start, end) for w in _esp_day(day)]
+
+
+@lru_cache(maxsize=2)
+def _esp_day(day: datetime) -> list[Window]:
+    if day > now() - ESP_FINAL:
+        raise NoData(f"The ESP file for {day:%Y-%m-%d} is not final yet")
+    return parse_esp(download_esp(day), day)
+
+
+def download_esp(day: datetime, **options) -> bytes:
+    folder = f"{ESP_DAILY}/{day:%Y}/"
+    pattern = rf"esp_L1_{day:%Y%j}_\d+\.fit\.gz"
+    names = [n for n in listing(folder, **options) if re.fullmatch(pattern, n)]
+    if not names:
+        raise NoData(f"No ESP file for {day:%Y-%m-%d}")
+    return fetch(folder + max(names), **options)
+
+
+def parse_esp(content: bytes, day: datetime) -> list[Window]:
+    with fits.open(io.BytesIO(gzip.decompress(content))) as hdus:
+        data = hdus[1].data
+        good = (data["L1C_FLAGS"] == 0) & (data["QD"] > 0)
+        return [
+            Window(day + timedelta(seconds=a), day + timedelta(seconds=b))
+            for a, b, ok in flag_runs(data["SOD"], good, step=0.25)
+            if ok
+        ]

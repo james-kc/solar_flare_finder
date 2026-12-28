@@ -75,7 +75,9 @@ def observe(session, instrument: Instrument, flares: list[Flare]) -> None:
     spec = instrument.spec
     start = min(f.flare_start for f in flares) - timedelta(minutes=1)
     end = max(f.flare_end or f.flare_peak for f in flares) + timedelta(minutes=1)
-    operating = start <= (spec.operational_end or end) and end >= spec.operational_start
+    # Without an end time the result is unknown, so there is no need to download anything.
+    dated = any(f.flare_end for f in flares)
+    operating = dated and start <= (spec.operational_end or end) and end >= spec.operational_start
     try:
         windows = instrument.windows(start, end) if operating else []
     except NoData as e:
@@ -100,8 +102,11 @@ def update_instrument(
     code = instrument.spec.code
     with sessions() as session:
         query = select(Flare).where(Flare.flare_peak.between(start, end)).order_by(Flare.flare_peak)
-        if not refresh:
-            query = query.where(~Flare.observations.any(Observation.instrument == code))
+        known = Observation.instrument == code
+        if refresh and not instrument.recheck:
+            known &= Observation.status != UNKNOWN
+        if not refresh or not instrument.recheck:
+            query = query.where(~Flare.observations.any(known))
         by_day = defaultdict(list)
         for flare in session.scalars(query):
             by_day[flare.flare_peak.date()].append(flare)

@@ -35,6 +35,8 @@ On the flare page, the graph and the "Who was observing" rows share one time axi
 - **GOES before March 2001** only has one-minute data in the archive we use.
 - **NOAA's peak time** can be the first of two peaks, minutes from the real maximum. Match other catalogues by start to end, not by peak.
 - **RHESSI daily files:** counts are compressed to one byte, the flare flag is always empty (use the separate flare list), and jumps in the rate can be attenuators moving.
+- **EVE quick-look files** have gaps that the science files do not (39 minutes on 2011-02-15), so do not use them for coverage. The science files are replaced daily for four days.
+- **JSOC:** AIA and HMI use different `QUALITY` bits. HMI's `T_REC` is TAI, 34 to 37 seconds ahead of UTC.
 - **EVE `.fit.gz` files** must be decompressed before `fits.open` gets them as bytes.
 - **Hinode `.geny` files** are IDL save files, so use `scipy.io.readsav`, which needs a real file name. SOT/SP rows there have zero width, so SP comes from HCR.
 - **The original thesis catalogue** has known errors, listed in the README. Aim to explain differences from it, not for a perfect match.

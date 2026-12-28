@@ -17,6 +17,7 @@ from solar_flare_finder.core.utils import now
 from solar_flare_finder.instruments import INSTRUMENTS
 from solar_flare_finder.instruments.base import NoData, days
 from solar_flare_finder.instruments.rhessi import download_day, read_observing_summary
+from solar_flare_finder.instruments.sdo_eve import download_esp
 from solar_flare_finder.instruments.sources import fetch, listing
 from solar_flare_finder.storage.models import Flare, LightCurve
 
@@ -25,7 +26,6 @@ from .build_flare_list import GOES, NO_END
 log = logging.getLogger(__name__)
 
 OLD_GOES = "https://www.ncei.noaa.gov/data/goes-space-environment-monitor/access/science/xrs"
-EVE = "https://lasp.colorado.edu/eve/data_access/eve_data/products/level1/esp"
 POINTS = 1000  # per curve
 QUICK = {"attempts": 1, "timeout": 30}  # someone is waiting for the page
 LATE = timedelta(days=90)  # data can still appear for flares newer than this
@@ -96,7 +96,7 @@ def rhessi_day(day: datetime):
 
 
 def eve_day(day: datetime):
-    return day, parse_eve(get_file(f"{EVE}/{day:%Y}/", rf"esp_L1_{day:%Y%j}_\d+\.fit\.gz"))
+    return day, parse_eve(download_esp(day, **QUICK))
 
 
 def parse_eve(content: bytes):
@@ -159,7 +159,7 @@ def download(flare: Flare) -> tuple[dict, datetime | None]:
     """The light curves, and when to look again (None if they are final)."""
     start, end = time_range(flare)
     satellite = flare.satellite
-    rhessi, eve = INSTRUMENTS["RHESSI"].spec, INSTRUMENTS["MEGSA"].spec
+    rhessi, eve = INSTRUMENTS["RHESSI"].spec, INSTRUMENTS["ESP"].spec
     jobs, problems = {}, {}
     if satellite:
         jobs["GOES"] = lambda day: goes_day(day, satellite)

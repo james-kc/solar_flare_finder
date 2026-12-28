@@ -1,3 +1,4 @@
+import gzip
 import io
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -6,7 +7,7 @@ import numpy as np
 import pytest
 from astropy.io import fits
 
-from solar_flare_finder.instruments import INSTRUMENTS, hinode, sources
+from solar_flare_finder.instruments import INSTRUMENTS, hinode, sdo, sdo_eve, sources
 from solar_flare_finder.instruments.base import NoData
 from solar_flare_finder.instruments.fermi import parse_position_history
 from solar_flare_finder.instruments.rhessi import parse_flare_list, parse_observing_summary
@@ -21,7 +22,7 @@ def as_bytes(*hdus):
 
 def test_registry_codes():
     assert all(code == i.spec.code for code, i in INSTRUMENTS.items())
-    assert len(INSTRUMENTS) == 8
+    assert len(INSTRUMENTS) == 11
 
 
 def hcr_event(**changes):
@@ -140,3 +141,68 @@ def test_missing_day_is_no_data(monkeypatch):
     monkeypatch.setattr(sources, "listing", lambda url: [])
     with pytest.raises(NoData):
         INSTRUMENTS["XRT"].windows(datetime(2009, 5, 1), datetime(2009, 5, 1, 1))
+
+
+def jsoc_reply(times, quality):
+    return {
+        "status": 0,
+        "count": len(times),
+        "keywords": [
+            {"name": "T_REC", "values": times},
+            {"name": "QUALITY", "values": quality},
+        ],
+    }
+
+
+def test_aia_leaves_out_eclipses_and_calibrations(monkeypatch):
+    # Real values from the eclipse of 2014-03-10. 0x00200000 is still a good image.
+    quality = ["0x00000000", "0x00200000", "0x00227000", "0x00000000", "0x00010000", "0x00040000"]
+    times = [f"2014-03-10T06:{m:02}:01Z" for m in range(6)]
+    monkeypatch.setattr(sdo, "_query", lambda *_: jsoc_reply(times, quality))
+    day = datetime(2014, 3, 10, 6)
+    windows = INSTRUMENTS["AIA"].windows(day, day + timedelta(minutes=6))
+    assert [((w.start - day).seconds, (w.end - day).seconds) for w in windows] == [
+        (1, 121),
+        (181, 241),
+    ]
+
+
+def test_hmi_times_are_converted_from_tai(monkeypatch):
+    times = [f"2014.03.10_06:{t}_TAI" for t in ("27:00", "27:45", "28:30")]
+    reply = jsoc_reply(times, ["0x00014c00", "0x00014c20", "0xc0004820"])
+    monkeypatch.setattr(sdo, "_query", lambda *_: reply)
+    (window,) = INSTRUMENTS["HMI"].windows(datetime(2014, 3, 10, 6), datetime(2014, 3, 10, 7))
+    assert window.start == datetime(2014, 3, 10, 6, 26, 25)  # 35 seconds behind TAI
+    assert window.end == datetime(2014, 3, 10, 6, 27, 55)
+
+
+def test_jsoc_gap_is_only_real_when_old(monkeypatch):
+    monkeypatch.setattr(sdo, "_query", lambda *_: {"status": 0, "count": 0})
+    old, recent = datetime(2016, 8, 3), sources.now() - timedelta(days=1)
+    assert INSTRUMENTS["AIA"].windows(old, old + timedelta(hours=1)) == []
+    with pytest.raises(NoData):
+        INSTRUMENTS["AIA"].windows(recent, recent + timedelta(hours=1))
+
+
+def test_jsoc_error_is_not_an_empty_result():
+    with pytest.raises(RuntimeError):
+        sdo.parse_jsoc({"status": 5, "error": "not a valid series"}, "", "utc")
+
+
+def test_esp_leaves_out_flagged_and_missing_samples():
+    columns = [
+        fits.Column("SOD", "D", array=np.arange(6) * 0.25),
+        fits.Column("L1C_FLAGS", "B", array=[0, 0, 8, 0, 0, 0]),
+        fits.Column("QD", "D", array=[1e-3, 1e-3, 1e-3, 1e-3, -1, 1e-3]),
+    ]
+    content = gzip.compress(as_bytes(fits.BinTableHDU.from_columns(columns)))
+    day = datetime(2014, 3, 10)
+    windows = sdo_eve.parse_esp(content, day)
+    assert [(w.end - w.start).total_seconds() for w in windows] == [0.5, 0.25, 0.25]
+    assert windows[0].start == day
+
+
+def test_esp_waits_until_the_file_is_final():
+    day = sources.now() - timedelta(days=2)
+    with pytest.raises(NoData):
+        INSTRUMENTS["ESP"].windows(day, day)

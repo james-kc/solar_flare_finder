@@ -10,6 +10,8 @@ class NoData(Exception):
 
 class Instrument(ABC):
     spec: InstrumentSpec
+    recheck = True
+    """Look at recent flares again every day, even if there is already a result."""
 
     @abstractmethod
     def windows(self, start: datetime, end: datetime) -> list[Window]:

@@ -2,7 +2,7 @@
 
 Find solar flares that several instruments observed at the same time. The project has a searchable website, a JSON API and a CSV download, covers 1995 to now and updates itself daily.
 
-Instruments: RHESSI, Fermi/GBM, SDO/EVE MEGS-A and MEGS-B, Hinode/EIS, XRT and SOT, and IRIS.
+Instruments: RHESSI, Fermi/GBM, SDO/AIA, HMI and EVE (MEGS-A, MEGS-B and ESP), Hinode/EIS, XRT and SOT, and IRIS.
 
 "Observed" means the instrument was taking data during the flare with the flare in its field of view. It does not mean the data contains a usable signal. The website's "About the data" page explains the sources and limits.
 
@@ -35,7 +35,7 @@ docker compose -f docker/docker-compose.yml run -d daily flares
 docker compose -f docker/docker-compose.yml run -d daily backfill --instrument IRIS   # wait for flares first, then repeat for each instrument
 ```
 
-`backfill` only fills in what is missing, so it is safe to stop and run again. Fermi and RHESSI are the slowest, because they need one file for every day.
+`backfill` only fills in what is missing, so it is safe to stop and run again. Fermi, ESP and RHESSI are the slowest, because they need one file for every day.
 
 The daily job also writes `flares.db.backup` next to the database. **Copy it to another machine**, because it does not protect you if the server is lost. Point an uptime monitor at `/health`, which fails if the flare list is two days out of date.
 

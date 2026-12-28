@@ -4,13 +4,13 @@ Last reviewed 2026-12-27.
 
 ## Load the full history
 
-Instrument results cover only November 2013 and late September 2026 onwards. Other flares say "not checked yet".
+Instrument results cover only November 2013 and late September 2026 onwards. AIA, HMI and ESP have none until they are backfilled or, for the last 90 days, until the next daily update. Other flares say "not checked yet".
 
 1. Wait for LMSAL to reply (emailed hek_support@lmsal.com on 2026-12-27) that they accept the number of requests. Their services supply the HEK positions and the EIS, IRIS and SOT/SP records.
 2. Run `solar-flare-finder flares` to load HEK positions for every year. **Do this before step 3**, because a new position deletes that flare's results.
 3. Run `solar-flare-finder backfill --instrument NAME` for each instrument. It can be stopped and restarted.
 
-Rough estimate: 16 hours or more, and about 60 GB of downloads, mostly for Fermi. Files are not kept.
+Rough estimate: 30 hours or more, and about 110 GB of downloads, mostly for Fermi and ESP. Files are not kept.
 
 ## Put it online
 
@@ -30,6 +30,8 @@ Rough estimate: 16 hours or more, and about 60 GB of downloads, mostly for Fermi
 
 ## Known limits
 
+- SAM and MEGS-P, the other parts of EVE, are not listed. SAM used the MEGS-A detector, and MEGS-P is exposed with MEGS-B.
+- ESP files for some days in December 2026 lack 12 to 18% of their samples, so ESP shows short gaps then.
 - Saved light curves are never deleted, at up to about 100 KB a flare.
 - Graphs hold about 1,000 points per curve, so zooming in on a long flare does not show finer data.
 - Recent flares come from GOES-18, which is fixed in `build_flare_list.py`. Change it when NOAA retires that satellite.
