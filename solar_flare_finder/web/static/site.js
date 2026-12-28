@@ -39,9 +39,13 @@
     const click = input.type === "checkbox" || input.type === "radio";
     timer = setTimeout(() => {
       sessionStorage.focus = `[name="${input.name}"]` + (click ? `[value="${input.value}"]` : "");
+      sessionStorage.scroll = scrollY;
       form.requestSubmit();
     }, click ? 0 : 800);
   };
-  if (sessionStorage.focus) form.querySelector(sessionStorage.focus)?.focus({ focusVisible: false });
+  if (sessionStorage.focus) form.querySelector(sessionStorage.focus)?.focus({ focusVisible: false, preventScroll: true });
+  // The page reloads, but the filters must stay where they were on the screen.
+  if (sessionStorage.scroll) scrollTo(0, sessionStorage.scroll);
   sessionStorage.removeItem("focus");
+  sessionStorage.removeItem("scroll");
 })();
