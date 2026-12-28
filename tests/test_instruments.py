@@ -151,12 +151,15 @@ def eit_archive(monkeypatch):
 
     def fetch(url):
         read.append(url.rsplit("/", 1)[-1])
-        catalogue = read[-1] == "lz_catalog.cat"
-        return (SAMPLES / ("eit_lz_catalog.cat" if catalogue else EIT_LISTS[0])).read_bytes()
+        samples = {
+            "lz_catalog.cat": "eit_lz_catalog.cat",
+            "nominal_roll_attitude.dat": "soho_roll.dat",
+        }
+        return (SAMPLES / samples.get(read[-1], EIT_LISTS[0])).read_bytes()
 
     monkeypatch.setattr(eit, "listing", lambda url: EIT_LISTS)
     monkeypatch.setattr(eit, "fetch", fetch)
-    caches = (eit._list, eit._corners)
+    caches = (eit._list, eit._catalogue, eit._corners, eit._rolls)
     for cache in caches:
         cache.cache_clear()
     yield read
@@ -211,10 +214,44 @@ def test_eit_reads_every_list_it_needs(eit_archive, start, end, lists):
     assert [n for n in eit_archive if n.startswith("eitlz")] == lists
 
 
-def test_eit_is_unknown_after_the_lists_end(eit_archive):
+def test_eit_continues_from_the_catalogue(eit_archive):
+    start = datetime(2006, 7, 19)
+    windows = INSTRUMENTS["EIT"].windows(start, datetime(2006, 7, 19, 1))
+    # Not the dark image, nor the last image in the lists, which is 47 seconds later here.
+    assert [(w.start, w.full_sun) for w in windows if w.start > datetime(2006, 7, 18, 23, 47)] == [
+        (datetime(2006, 7, 19, 0, 0, 10), True),
+        (datetime(2006, 7, 19, 11, 0, 14), False),
+    ]
+    assert all(w.image and w.end > w.start for w in windows)
+    assert not any(n.startswith("eitlz") for n in eit_archive)
+
+
+def test_eit_uses_both_sources_where_they_meet(eit_archive):
+    windows = INSTRUMENTS["EIT"].windows(
+        datetime(2006, 7, 18, 23, 40), datetime(2006, 7, 19, 0, 10)
+    )
+    assert datetime(2006, 7, 19, 0, 0, 10) in [w.start for w in windows]
+    assert EIT_LISTS[1] in eit_archive
+
+
+def test_eit_catalogue_images_are_turned_with_soho(eit_archive):
+    time = datetime(2010, 1, 7, 19, 4, 35)
+    (window,) = INSTRUMENTS["EIT"].windows(time, time)
+    # NOAA had active region 11040 at N28E59 five hours later, and no other region.
+    assert window.contains(-760, 480) and not window.contains(760, -480)
+
+
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [
+        (datetime(2008, 3, 1), datetime(2008, 3, 1, 1)),  # a month with no images in the sample
+        (datetime(2026, 11, 30, 13), datetime(2026, 11, 30, 14)),  # after the last image
+        (datetime(2026, 12, 5), datetime(2026, 12, 5, 1)),
+    ],
+)
+def test_eit_is_unknown_where_the_catalogue_has_nothing(eit_archive, start, end):
     with pytest.raises(NoData):
-        INSTRUMENTS["EIT"].windows(datetime(2006, 7, 18, 23, 40), datetime(2006, 7, 19))
-    assert eit_archive == []
+        INSTRUMENTS["EIT"].windows(start, end)
 
 
 def test_missing_day_is_no_data(monkeypatch):

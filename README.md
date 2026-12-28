@@ -4,7 +4,7 @@ Find solar flares that several instruments observed at the same time. The projec
 
 Instruments: RHESSI, Fermi/GBM, SDO/AIA, HMI and EVE (MEGS-A, MEGS-B and ESP), Hinode/EIS, XRT and SOT, IRIS, and SOHO/EIT.
 
-EIT comes from the [monthly image lists](https://sohoftp.nascom.nasa.gov/sdb/soho/eit/lz_genxcat/) on NASA's SOHO server, which run from January 1996 to 18 July 2006. Later flares are "unknown" for EIT. The position of partial images comes from the EIT catalogue on the same server, a 70 MB download each time a backfill needs it.
+EIT comes from the [monthly image lists](https://sohoftp.nascom.nasa.gov/sdb/soho/eit/lz_genxcat/) on NASA's SOHO server, which run from January 1996 to 18 July 2006, and then from the [EIT catalogue](https://sohoftp.nascom.nasa.gov/sdb/soho/eit/lz_catalog.cat) on the same server. The catalogue also has the position of partial images. It is a 70 MB download each day that an update or backfill needs it. Flares after its last image are "unknown" until NASA adds to it. The times when SOHO flew upside down come from its [roll table](https://soho.nascom.nasa.gov/data/ancillary/attitude/roll/nominal_roll_attitude.dat).
 
 "Observed" means the instrument was taking data during the flare with the flare in its field of view. It does not mean the data contains a usable signal. The website's "About the data" page explains the sources and limits.
 
