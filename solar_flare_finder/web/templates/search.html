@@ -67,7 +67,7 @@
   <label>Minimum coverage (%)
     <input type="number" name="min_coverage" min="0" max="100" placeholder="0" value="{{ values.min_coverage or '' }}"
            aria-describedby="coverage-note"></label>
-  <p class="note" id="coverage-note">For the instruments you pick, except XRT and SOT, which take separate images.</p>
+  <p class="note" id="coverage-note">For the instruments you pick, except XRT, SOT and EIT, which take separate images.</p>
   <label class="sort-by">Sort by
     <select name="sort">
       {% for key in ["peak", "class"] + (instruments | list) %}

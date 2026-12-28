@@ -1,12 +1,12 @@
 # Roadmap
 
-Last reviewed 2026-12-27.
+Last reviewed 2026-12-28.
 
 ## Load the full history
 
 Instrument results cover only November 2013 and late September 2026 onwards. AIA, HMI and ESP have none until they are backfilled or, for the last 90 days, until the next daily update. Other flares say "not checked yet".
 
-1. Wait for LMSAL to reply (emailed hek_support@lmsal.com on 2026-12-27) that they accept the number of requests. Their services supply the HEK positions and the EIS, IRIS and SOT/SP records.
+1. Email hek_support@lmsal.com to ask LMSAL whether they accept the number of requests, and wait for their reply. The first email, on 2026-12-27, could not be delivered. Their services supply the HEK positions and the EIS, IRIS and SOT/SP records.
 2. Run `solar-flare-finder flares` to load HEK positions for every year. **Do this before step 3**, because a new position deletes that flare's results.
 3. Run `solar-flare-finder backfill --instrument NAME` for each instrument. It can be stopped and restarted.
 

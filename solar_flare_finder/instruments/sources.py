@@ -55,6 +55,14 @@ def listing(url: str, **options) -> list[str]:
     return _listing(url, today(), **options)
 
 
+def read_idl(content: bytes) -> np.ndarray:
+    """The rows of an IDL save file, such as a .geny catalogue."""
+    with tempfile.NamedTemporaryFile() as file:  # readsav only accepts a file name
+        file.write(content)
+        file.flush()
+        return next(iter(readsav(file.name).values()))
+
+
 def flag_runs(times, *flags: np.ndarray, step: float):
     """Split regular samples into runs where the flags do not change.
 
@@ -141,11 +149,8 @@ def _hinode_day(name: str, day: datetime) -> list[Window]:
 
 
 def parse_hinode(content: bytes) -> list[Window]:
-    """Read a .geny catalogue, which is an IDL save file with one row per image."""
-    with tempfile.NamedTemporaryFile() as file:  # readsav only accepts a file name
-        file.write(content)
-        file.flush()
-        rows = next(iter(readsav(file.name).values()))
+    """Read a .geny catalogue, which has one row per image."""
+    rows = read_idl(content)
     fields = {name.lower(): name for name in rows.dtype.names}
     out = []
     for row in rows:

@@ -74,7 +74,7 @@
   </tbody>
 </table>
 </details>
-<p class="note">For XRT and SOT, the number is how many images were taken during the flare, or "yes" if that is not known or there were only scans. Images less than two minutes apart are drawn as one bar.
+<p class="note">For XRT, SOT and EIT, the number is how many images were taken during the flare, or "yes" if that is not known or there were only scans. Images less than two minutes apart are drawn as one bar.
 {% if results.RHESSI and results.RHESSI.flare_flag is not none %}This flare is {{ "" if results.RHESSI.flare_flag else "not " }}in the RHESSI flare list.{% endif %}</p>
 <p><a href="/api/flares/{{ flare.id }}">This flare as JSON</a></p>
 </section>

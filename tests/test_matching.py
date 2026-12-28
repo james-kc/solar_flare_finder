@@ -66,6 +66,19 @@ def test_missing_position_is_unknown_only_if_the_instrument_was_observing():
     assert match(lost, FULL_SUN, [Window(at(0), at(30))]).status == "observed"
 
 
+def test_full_sun_images_count_without_a_position():
+    def full(minutes):
+        return Window(at(minutes), at(minutes + 0.01), image=True)
+
+    lost = flare(loc_x=None, loc_y=None)
+    away = aimed(5, 6, x=500)
+    assert match(flare(), CAMERA, [full(5), away]).images == 1
+    r = match(lost, CAMERA, [full(5), full(20), away])
+    assert (r.status, r.images, r.observed_rise, r.observed_fall) == ("observed", 2, True, True)
+    assert match(lost, CAMERA, [full(-5), away]).status == "unknown"
+    assert match(lost, CAMERA, [full(-5)]).status == "not_observed"
+
+
 def test_snapshots_have_no_fraction():
     r = match(flare(), CAMERA, [Window(at(5), at(5.001), 50, -200, 100, 100)])
     assert (r.status, r.observed_rise, r.observed_fall, r.frac_obs) == (

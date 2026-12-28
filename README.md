@@ -2,7 +2,9 @@
 
 Find solar flares that several instruments observed at the same time. The project has a searchable website, a JSON API and a CSV download, covers 1995 to now and updates itself daily.
 
-Instruments: RHESSI, Fermi/GBM, SDO/AIA, HMI and EVE (MEGS-A, MEGS-B and ESP), Hinode/EIS, XRT and SOT, and IRIS.
+Instruments: RHESSI, Fermi/GBM, SDO/AIA, HMI and EVE (MEGS-A, MEGS-B and ESP), Hinode/EIS, XRT and SOT, IRIS, and SOHO/EIT.
+
+EIT comes from the [monthly image lists](https://sohoftp.nascom.nasa.gov/sdb/soho/eit/lz_genxcat/) on NASA's SOHO server, which run from January 1996 to 18 July 2006. Later flares are "unknown" for EIT. The position of partial images comes from the EIT catalogue on the same server, a 70 MB download each time a backfill needs it.
 
 "Observed" means the instrument was taking data during the flare with the flare in its field of view. It does not mean the data contains a usable signal. The website's "About the data" page explains the sources and limits.
 
@@ -93,7 +95,7 @@ Each visitor can start 60 new light curve downloads an hour, counted by address,
 3. Add a test with a small sample of its data to `tests/test_instruments.py`.
 4. Run `solar-flare-finder backfill --instrument NAME`.
 
-The matching, database, website, API and CSV need no changes.
+The matching, database, website, API and CSV need no other changes, apart from the text: describe the source on the About page, and if it takes separate images, add it wherever "XRT, SOT and EIT" are named.
 
 ## Release a citable version
 

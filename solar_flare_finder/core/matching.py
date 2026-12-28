@@ -36,8 +36,11 @@ def match(flare: SolarFlare, spec: InstrumentSpec, windows: list[Window]) -> Ins
     windows = [w for w in windows if w.start < end and w.end > start]
     if spec.needs_pointing and windows:
         if flare.loc_x is None or flare.loc_y is None:
-            return InstrumentObservation(UNKNOWN)
-        windows = [w for w in windows if w.contains(flare.loc_x, flare.loc_y)]
+            windows = [w for w in windows if w.full_sun]
+            if not windows:
+                return InstrumentObservation(UNKNOWN)
+        else:
+            windows = [w for w in windows if w.full_sun or w.contains(flare.loc_x, flare.loc_y)]
 
     merged = merge_intervals([[w.start, w.end] for w in windows])
     spans = [list(s) for s in interval_intersection(merged, [[start, end]])]

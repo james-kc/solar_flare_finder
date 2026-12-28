@@ -145,7 +145,16 @@ def headings(page):
 
 def test_closed_missions_count_their_instruments(sdo):
     page = client.get("/").text
-    assert headings(page) == ["Peak (UTC)", "Class", "RHESSI", "FERMI", "SDO", "Hinode", "IRIS"]
+    assert headings(page) == [
+        "Peak (UTC)",
+        "Class",
+        "RHESSI",
+        "FERMI",
+        "SDO",
+        "Hinode",
+        "IRIS",
+        "EIT",
+    ]
     assert (
         "2 of 5: AIA observed, HMI not observed, MEGSA observed, MEGSB unknown, "
         "ESP not checked yet</span>" in page
@@ -187,11 +196,12 @@ def test_stopped_instruments_still_count():
 @pytest.mark.parametrize(
     ("year", "missions"),
     [
-        (1999, []),
-        (2005, ["RHESSI"]),
-        (2009, ["RHESSI", "FERMI", "Hinode"]),
-        (2012, ["RHESSI", "FERMI", "SDO", "Hinode"]),
-        (2020, ["FERMI", "SDO", "Hinode", "IRIS"]),
+        (1995, []),
+        (1999, ["EIT"]),
+        (2005, ["RHESSI", "EIT"]),
+        (2009, ["RHESSI", "FERMI", "Hinode", "EIT"]),
+        (2012, ["RHESSI", "FERMI", "SDO", "Hinode", "EIT"]),
+        (2020, ["FERMI", "SDO", "Hinode", "IRIS", "EIT"]),
     ],
 )
 def test_missions_are_hidden_by_operating_dates(year, missions):
@@ -213,7 +223,7 @@ def test_missions_open_together_and_stay_open(monkeypatch):
     monkeypatch.setattr(app_module, "PAGE_SIZE", 1)
     page = client.get("/?min_class=C1&open=SDO&open=Hinode&open=Nonsense&page=2").text
     sdo, hinode = ["AIA", "HMI", "MEGSA", "MEGSB", "ESP"], ["EIS", "XRT", "SOT"]
-    assert headings(page)[2:] == ["RHESSI", "FERMI", "SDO", "Hinode", "IRIS", *sdo, *hinode]
+    assert headings(page)[2:] == ["RHESSI", "FERMI", "SDO", "Hinode", "IRIS", "EIT", *sdo, *hinode]
     both = "min_class=C1&amp;open=SDO&amp;open=Hinode"
     assert f"/?{both}&page=1#results" in page  # another page
     assert f"/?{both}&amp;sort=-AIA#results" in page  # an instrument's heading sorts by it

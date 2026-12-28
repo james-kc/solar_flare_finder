@@ -7,11 +7,13 @@ import numpy as np
 import pytest
 from astropy.io import fits
 
-from solar_flare_finder.instruments import INSTRUMENTS, hinode, sdo, sdo_eve, sources
+from solar_flare_finder.instruments import INSTRUMENTS, eit, hinode, sdo, sdo_eve, sources
 from solar_flare_finder.instruments.base import NoData
 from solar_flare_finder.instruments.fermi import parse_position_history
 from solar_flare_finder.instruments.rhessi import parse_flare_list, parse_observing_summary
 from solar_flare_finder.instruments.sdo_eve import parse_exposures
+
+SAMPLES = Path(__file__).parent / "samples"
 
 
 def as_bytes(*hdus):
@@ -22,7 +24,7 @@ def as_bytes(*hdus):
 
 def test_registry_codes():
     assert all(code == i.spec.code for code, i in INSTRUMENTS.items())
-    assert len(INSTRUMENTS) == 11
+    assert len(INSTRUMENTS) == 12
 
 
 def hcr_event(**changes):
@@ -55,7 +57,7 @@ def test_hcr_refuses_the_wrong_instrument():
 
 
 def test_hinode_catalogue():
-    content = (Path(__file__).parent / "samples/xrt20061019_0000_NE1.geny").read_bytes()
+    content = (SAMPLES / "xrt20061019_0000_NE1.geny").read_bytes()
     (window,) = sources.parse_hinode(content)
     assert window.start.date() == datetime(2006, 10, 19).date()
     assert window.end > window.start and window.xfov > 0
@@ -137,6 +139,82 @@ def test_rhessi_flare_list():
         (datetime(2013, 11, 9, 23, 50, 32), datetime(2013, 11, 10, 0, 10, 8)),
         (datetime(2013, 11, 9, 1, 25), datetime(2013, 11, 9, 1, 33, 40)),
     ]
+
+
+EIT_LISTS = ["eitlz_19960101_0010_NE234.geny", "eitlz_19960201_0054_NE553.geny"]
+
+
+@pytest.fixture
+def eit_archive(monkeypatch):
+    """NASA's server with real records. Returns the names of the files that were read."""
+    read = []
+
+    def fetch(url):
+        read.append(url.rsplit("/", 1)[-1])
+        catalogue = read[-1] == "lz_catalog.cat"
+        return (SAMPLES / ("eit_lz_catalog.cat" if catalogue else EIT_LISTS[0])).read_bytes()
+
+    monkeypatch.setattr(eit, "listing", lambda url: EIT_LISTS)
+    monkeypatch.setattr(eit, "fetch", fetch)
+    caches = (eit._list, eit._corners)
+    for cache in caches:
+        cache.cache_clear()
+    yield read
+    for cache in caches:
+        cache.cache_clear()
+
+
+def test_eit_leaves_out_dark_images(eit_archive):
+    windows = INSTRUMENTS["EIT"].windows(datetime(1996, 1, 10), datetime(1996, 1, 10, 1))
+    # The list has 132 full images, 85 partial and 17 dark.
+    assert (len(windows), sum(w.full_sun for w in windows)) == (217, 132)
+    assert all(w.image and w.end > w.start for w in windows)
+    assert min(w.start for w in windows) == datetime(1996, 1, 2, 19, 12, 7, 185000)
+
+
+def test_eit_partial_images_have_a_position(eit_archive):
+    windows = INSTRUMENTS["EIT"].windows(datetime(1996, 1, 24, 9), datetime(1996, 1, 24, 10))
+    (south,) = [w for w in windows if w.start == datetime(1996, 1, 24, 9, 16, 59, 458000)]
+    # The planners called this one "Series 304/S Pole".
+    assert south.contains(0, -900) and not south.contains(0, 900) and not south.contains(0, 0)
+
+
+@pytest.mark.parametrize(
+    ("time", "name", "flare"),
+    [
+        (datetime(2005, 5, 11, 19, 14, 20), b"efz20050511.170105", (686, -132)),
+        (datetime(2006, 1, 25, 14, 9, 46), b"efz20060125.140125", (712, -243)),  # upside down
+    ],
+)
+def test_eit_images_are_turned_with_soho(eit_archive, monkeypatch, time, name, flare):
+    """Two images that were aimed at the region of a flare, listed twice as in the archive."""
+    since = time - datetime(1858, 11, 17)
+    row = (since.days, since.seconds * 1000, name, b"partial FOV")
+    names = [("MJD", "i4"), ("TIME", "i4"), ("FILENAME", "S18"), ("OBJECT", "S20")]
+    rows = np.array([row, row], names)
+    monkeypatch.setattr(sources, "readsav", lambda name: {"p0": rows})
+    (window,) = INSTRUMENTS["EIT"].windows(time, time)
+    assert window.start == time
+    assert window.contains(*flare) and not window.contains(-flare[0], -flare[1])
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "lists"),
+    [
+        (datetime(1996, 1, 10), datetime(1996, 1, 10, 1), EIT_LISTS[:1]),
+        (datetime(1996, 1, 31, 23, 50), datetime(1996, 2, 1, 0, 58), EIT_LISTS),
+        (datetime(1996, 2, 10), datetime(1996, 2, 10, 1), EIT_LISTS[1:]),
+    ],
+)
+def test_eit_reads_every_list_it_needs(eit_archive, start, end, lists):
+    INSTRUMENTS["EIT"].windows(start, end)
+    assert [n for n in eit_archive if n.startswith("eitlz")] == lists
+
+
+def test_eit_is_unknown_after_the_lists_end(eit_archive):
+    with pytest.raises(NoData):
+        INSTRUMENTS["EIT"].windows(datetime(2006, 7, 18, 23, 40), datetime(2006, 7, 19))
+    assert eit_archive == []
 
 
 def test_missing_day_is_no_data(monkeypatch):

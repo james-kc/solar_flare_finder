@@ -171,7 +171,7 @@ def test_phone_cards_group_instruments_by_mission(page, scheme):
     page.goto("/?start=2013-11-09&end=2013-11-09")
     card = page.locator("tbody tr", has=page.locator(f'a[href="/flares/{ID}"]'))
     names = card.locator(".mission")
-    expect(names).to_have_text(["RHESSI", "Fermi", "SDO", "Hinode", "IRIS"])
+    expect(names).to_have_text(["RHESSI", "Fermi", "SDO", "Hinode", "IRIS", "SOHO"])
     # What is beside each name, from left to right.
     rows = card.evaluate("""card => {
       const cells = [...card.querySelectorAll("td:not(.class)")].filter(e => e.offsetWidth);
@@ -183,7 +183,7 @@ def test_phone_cards_group_instruments_by_mission(page, scheme):
       });
     }""")
     sdo, hinode = ["AIA", "HMI", "MEGSA", "MEGSB", "ESP"], ["EIS", "XRT", "SOT"]
-    assert rows == [[""], [""], sdo, hinode, [""]]
+    assert rows == [[""], [""], sdo, hinode, [""], ["EIT"]]
     assert page.evaluate("document.documentElement.scrollWidth") == 390
     page.set_viewport_size({"width": 1440, "height": 900})
     expect(names.first).to_be_hidden()
