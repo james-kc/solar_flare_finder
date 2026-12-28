@@ -65,7 +65,7 @@ def page(site):
 
 def test_graph_draws_and_zooms_with_the_rows(page):
     page.goto(f"/flares/{ID}")
-    curve = page.locator("#light-curves svg path")
+    curve = page.locator("#light-curves svg:not(.loading) path")  # not the loading animation
     expect(curve).to_have_count(1)
     bar = page.locator(".track i:not(.whole)")
     before, width = curve.get_attribute("d"), bar.bounding_box()["width"]
