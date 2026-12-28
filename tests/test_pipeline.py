@@ -124,3 +124,26 @@ def test_failed_source_keeps_old_results_and_is_recorded(sessions):
     with sessions() as session:
         assert session.scalar(select(Observation.status)) == "observed"
         assert "server down" in session.scalar(select(UpdateRun.error))
+
+
+def test_final_results_are_not_downloaded_again(sessions):
+    save(sessions, row())
+    instrument = Fake()
+    instrument.recheck = False
+    instrument.error = NoData("not yet")
+    run(sessions, instrument)
+    instrument.error = None
+    run(sessions, instrument)  # unknown, so it is tried again
+    instrument.error = OSError("should not be called")
+    run(sessions, instrument)
+    with sessions() as session:
+        assert session.scalar(select(Observation.status)) == "observed"
+
+
+def test_flares_without_an_end_need_no_download(sessions):
+    save(sessions, row(flare_end=None))
+    instrument = Fake()
+    instrument.error = OSError("should not be called")
+    run(sessions, instrument)
+    with sessions() as session:
+        assert session.scalar(select(Observation.status)) == "unknown"

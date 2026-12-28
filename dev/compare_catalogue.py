@@ -32,6 +32,8 @@ print(f"{len(old)} usable old flares, {len(flares)} new, {len(pairs)} matched")
 
 for code in INSTRUMENTS:
     name = {"RHESSI": "RSI"}.get(code, code)
+    if f"{name}_OBSERVED" not in old:
+        continue
     both = [(o, f, r[code]) for o, f, r in pairs if code in r]
     known = [x for x in both if x[2].status in ("observed", "not_observed")]
     differ = [x for x in known if (x[2].status == "observed") != bool(x[0][f"{name}_OBSERVED"])]

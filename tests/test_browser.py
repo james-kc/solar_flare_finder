@@ -92,3 +92,12 @@ def test_search_follows_a_change_and_theme_is_kept(page):
     page.locator('.chip:has([value="IRIS"])').click()
     page.wait_for_url("**observed_by=IRIS**")
     expect(page.locator("html")).to_have_attribute("data-theme", "light")
+
+
+def test_no_instrument_is_cut_off(page):
+    page.goto("/")
+    # Either side of the widths where the layout changes in style.css, and a phone.
+    for width in (1440, 1190, 1180, 870, 860, 390):
+        page.set_viewport_size({"width": width, "height": 900})
+        hidden = page.locator(".sheet").evaluate("e => e.scrollWidth - e.clientWidth")
+        assert hidden == 0, f"{hidden} px cut off at {width} px"

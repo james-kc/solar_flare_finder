@@ -66,7 +66,7 @@ fieldset { border: 0; padding: 0; margin: 0; display: grid; grid-template-column
 .filters .note { margin: -.75rem 0 0; } .filters .sort-by, .toggle { display: none; }
 .actions { display: flex; gap: 1rem; align-items: center; }
 .actions button, .pages button { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 6px; padding: 0 1.1rem; min-height: 2.35rem; cursor: pointer; font-weight: 500; }
-@media (min-width: 60.01rem) { .js .actions button { display: none; } }
+@media (min-width: 74.01rem) { .js .actions button { display: none; } }
 
 /* Results */
 .summary { display: flex; flex-wrap: wrap; gap: 0 1.5rem; align-items: baseline; } #results { scroll-margin-top: 1rem; } .summary h2 { margin: .25rem 0 .75rem; font-size: 1.3rem; }
@@ -78,7 +78,7 @@ thead th { font-size: .85rem; font-weight: 500; color: var(--muted); } tbody th 
 .scroll { overflow-x: auto; }
 .flares { width: 100%; } .flares th, .flares td { padding: 0 .35rem; height: 3.25rem; }
 .flares thead th { position: sticky; top: 0; z-index: 2; height: 2.5rem; background: var(--card); box-shadow: 0 1px var(--line); border: 0; }
-.flares th:first-child { padding-left: 1rem; } .flares td:last-child { padding-right: .75rem; } .flares thead th:nth-child(n + 3) { width: 8.4%; text-align: center; }
+.flares th:first-child { padding-left: 1rem; } .flares td:last-child { padding-right: .75rem; } .flares thead th:nth-child(n + 3) { width: 6.1%; text-align: center; }
 .sort { color: inherit; text-decoration: none; padding: .4rem 0; } .sort:hover { text-decoration: underline; } .sort span:not(:empty) { margin-left: .25rem; }
 [aria-sort] .sort { color: var(--accent); }
 .flares tbody tr { position: relative; } .flares tbody tr:hover { background: var(--tint); }
@@ -142,7 +142,7 @@ thead th { font-size: .85rem; font-weight: 500; color: var(--muted); } tbody th 
 .over .mark { min-width: 1px; background: repeating-linear-gradient(var(--muted) 0 3px, var(--card) 3px 7px); } .over .cross { width: 1px; background: var(--text); }
 summary { cursor: pointer; color: var(--accent); }
 
-@media (max-width: 60rem) {
+@media (max-width: 74rem) {
   .columns { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-top: 1.5rem; }
   .js .toggle { display: block; min-height: 2.75rem; padding: 0 1rem; font-weight: 500; background: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
   .js .filters:not(.open) { display: none; } .js .filters { margin-top: .75rem; }
@@ -150,7 +150,7 @@ summary { cursor: pointer; color: var(--accent); }
   .filters input, .filters select, .chip, .actions button { height: 2.75rem !important; } .segments a, .filters .segments label { padding: .6rem 0; } .filters label.tick { min-height: 2.75rem; margin: 0; }
 }
 /* On a phone each flare is a card, and the column headings are replaced by the Sort by list. */
-@media (max-width: 46rem) {
+@media (max-width: 54rem) {
   .wrap { padding: 0 1rem; } header nav { gap: .9rem; } h1, .hero h1 { font-size: 1.6rem; }
   .hero { padding-top: 1.5rem; } .hero dl { gap: .75rem 1.5rem; } .hero dd { font-size: 1.1rem; }
   .filters .sort-by { display: grid; }

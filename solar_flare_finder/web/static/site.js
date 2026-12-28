@@ -28,7 +28,7 @@
   toggle.onclick = () => toggle.setAttribute("aria-expanded", form.classList.toggle("open"));
 
   // On a computer the results follow each change. On a phone that would close the filters.
-  const wide = matchMedia("(min-width: 60.01rem)");
+  const wide = matchMedia("(min-width: 74.01rem)");
   let timer;
   form.onchange = (e) => {
     clearTimeout(timer);
