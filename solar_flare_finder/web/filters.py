@@ -42,6 +42,7 @@ OBSERVATION_COLUMNS = (
     "frac_obs_fall",
     "observed_rise",
     "observed_fall",
+    "images",
 )
 
 

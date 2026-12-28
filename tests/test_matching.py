@@ -76,6 +76,20 @@ def test_snapshots_have_no_fraction():
     )
 
 
+def test_images_of_the_flare_are_counted():
+    def image(minutes, x=50):
+        return Window(at(minutes), at(minutes + 0.01), x, -200, 100, 100, image=True)
+
+    scan = aimed(0, 30)
+    # Two images at the same time still count as two. One is too early and one points elsewhere.
+    images = [image(-5), image(5), image(5), image(20), image(20, x=500)]
+    assert match(flare(), CAMERA, images).images == 3
+    assert match(flare(), CAMERA, [scan, *images]).images == 3
+    only_scan = match(flare(), CAMERA, [scan])
+    assert (only_scan.status, only_scan.images) == ("observed", None)
+    assert match(flare(), CAMERA, []).images is None
+
+
 def test_not_operational():
     late = {k: v.replace(year=2021) for k, v in vars(flare()).items() if k in ("start", "peak")}
     assert match(flare(**late), FULL_SUN, []).status == "not_operational"

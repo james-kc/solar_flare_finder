@@ -46,6 +46,7 @@ def test_hcr():
     (window,) = sources.parse_hcr([hcr_event(), *bad], "EIS")
     assert window.start == datetime(2013, 11, 9, 6, 18, 13)
     assert window.contains(50, -227) and not window.contains(200, -227)
+    assert not window.image  # it lists scans, which are not counted
 
 
 def test_hcr_refuses_the_wrong_instrument():
@@ -58,6 +59,7 @@ def test_hinode_catalogue():
     (window,) = sources.parse_hinode(content)
     assert window.start.date() == datetime(2006, 10, 19).date()
     assert window.end > window.start and window.xfov > 0
+    assert window.image
 
 
 def test_hinode_ignores_rows_without_a_field_of_view(monkeypatch):

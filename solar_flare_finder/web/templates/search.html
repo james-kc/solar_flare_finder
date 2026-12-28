@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "images.html" import image_count %}
 {% block main %}
 {% macro shade(f) %}{{ 30 if f is none else 12 if f < 0.2 else 24 if f < 0.4 else 38 if f < 0.6 else 52 if f < 0.8 else 88 if f < 0.95 else 100 }}{% endmacro %}
 {% macro heading(key, rows=1, kind="") %}
@@ -124,7 +125,7 @@
 </div>
 {% if missions %}<p class="note key">
   <span>{% for f, n in [(12, 15), (38, 50)] %}<span class="v yes" style="--shade:{{ f }}%">{{ n }}%</span> {% endfor %}<span class="v yes deep" style="--shade:100%">100%</span> share of the flare covered</span>
-  <span><b>yes</b> took images</span> <span><b>–</b> not observed</span> <span><b>?</b> unknown</span> <span><b>…</b> not checked yet</span> <span>blank: not operating</span>
+  <span><b>12</b> images taken</span> <span><b>yes</b> observed, but no number of images</span> <span><b>–</b> not observed</span> <span><b>?</b> unknown</span> <span><b>…</b> not checked yet</span> <span>blank: not operating</span>
   {% if missions | rejectattr("open") | list %}<span class="counts"><b>3 of 5</b> instruments observed it, with a bar or symbol for each</span>{% endif %}</p>{% endif %}
 {{ page_links("Pages, below the results") }}
 {% else %}<p>No flares match. Try fewer instruments, a lower class or a longer period.</p>{% endif %}

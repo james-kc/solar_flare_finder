@@ -30,6 +30,7 @@ RESULT_FIELDS = (
     "frac_obs_rise",
     "frac_obs_fall",
     "flare_flag",
+    "images",
 )
 
 

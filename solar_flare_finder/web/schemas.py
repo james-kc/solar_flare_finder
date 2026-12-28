@@ -14,6 +14,10 @@ class ObservationOut(BaseModel):
     frac_obs_rise: float | None
     frac_obs_fall: float | None
     flare_flag: bool | None = Field(description="RHESSI only: in the RHESSI flare list")
+    images: int | None = Field(
+        description="XRT and SOT only: images taken during the flare. "
+        "Null if there were none, only scans, or they were not counted"
+    )
 
 
 class FlareOut(BaseModel):

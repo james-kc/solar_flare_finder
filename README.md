@@ -55,7 +55,30 @@ bash repo/deploy/update.sh
 systemctl enable --now solar-flare-finder@web solar-flare-finder@daily solar-flare-finder-update.timer
 ```
 
-It then looks at `main` every five minutes, and installs a new version once its tests have passed on GitHub. If the site does not work afterwards, it goes back to the previous version and waits for a newer one. See what it did with `journalctl -u solar-flare-finder-update`. It does not change the files in `/etc/systemd/system`, or add columns to the database: a version that needs a new column is undone until you add it.
+It then looks at `main` every five minutes, and installs a new version once its tests have passed on GitHub. If the site does not work afterwards, it goes back to the previous version and waits for a newer one. See what it did with `journalctl -u solar-flare-finder-update`. It does not change the files in `/etc/systemd/system`, or add columns to the database: a version that needs a new column is undone until you [add it](#add-a-new-column-to-an-existing-database).
+
+### Add a new column to an existing database
+
+A new version can need a column that an existing database does not have. Add it before you install that version, or the website will not work. The old version ignores it.
+
+| Needed for | Table | Column |
+| --- | --- | --- |
+| Number of images | `instrument_observations` | `images INTEGER` |
+
+Back up the database first. This does both, and stops if the backup fails or already exists:
+
+```bash
+python3 - data/flares.db <<'END'
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1], timeout=60)
+db.execute("VACUUM INTO ?", (sys.argv[1] + ".before-images",))
+db.execute("ALTER TABLE instrument_observations ADD COLUMN images INTEGER")
+END
+```
+
+With Docker, start it with `docker compose -f docker/docker-compose.yml run --rm -T --entrypoint python daily - data/flares.db <<'END'` instead. Without Docker on a server, run it as the user that owns the database.
+
+Results stored before this show "yes" instead of a number until they are worked out again.
 
 ### Limits and updates
 
@@ -65,7 +88,7 @@ Each visitor can start 60 new light curve downloads an hour, counted by address,
 
 ## Add an instrument
 
-1. Write a class in `solar_flare_finder/instruments/` with a `spec`, which names its mission, and a `windows(start, end)` method that says when the instrument was taking data and where it pointed. `iris.py` is a short example.
+1. Write a class in `solar_flare_finder/instruments/` with a `spec`, which names its mission, and a `windows(start, end)` method that says when the instrument was taking data and where it pointed. `iris.py` is a short example. Mark each separate image with `image=True`, so that it is counted.
 2. Add it to the list in `solar_flare_finder/instruments/__init__.py`.
 3. Add a test with a small sample of its data to `tests/test_instruments.py`.
 4. Run `solar-flare-finder backfill --instrument NAME`.

@@ -47,6 +47,7 @@ def match(flare: SolarFlare, spec: InstrumentSpec, windows: list[Window]) -> Ins
         observed_rise=any(a < peak for a, _ in spans),
         observed_fall=any(b > peak for _, b in spans),
         spans=spans,
+        images=sum(w.image for w in windows) or None,
     )
     if not spec.snapshots:
         result.frac_obs = fraction_covered(spans, start, end)

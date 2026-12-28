@@ -19,6 +19,8 @@ class Window:
     xfov: float | None = None
     yfov: float | None = None
     flare_flag: bool = False
+    image: bool = False
+    """One separate image, so that it is counted. A scan is not one."""
 
     def contains(self, x: float, y: float) -> bool:
         return abs(x - self.xcen) <= self.xfov / 2 and abs(y - self.ycen) <= self.yfov / 2
@@ -39,5 +41,7 @@ class InstrumentObservation:
     frac_obs_rise: float | None = None
     frac_obs_fall: float | None = None
     flare_flag: bool | None = None
+    images: int | None = None
+    """How many separate images were taken, or None if there were none to count."""
     spans: list = field(default_factory=list)
     """[start, end] periods within the flare that were observed."""

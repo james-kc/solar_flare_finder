@@ -79,6 +79,18 @@ def test_update_twice_gives_one_result(sessions):
         assert len(session.scalars(select(ObservationWindow)).all()) == 1
 
 
+def test_number_of_images_is_stored(sessions):
+    class Camera(Fake):
+        def windows(self, start, end):
+            times = (PEAK + n * MINUTE for n in (-1, 0, 1))
+            return [Window(t, t + MINUTE / 60, 0, 0, 200, 200, image=True) for t in times]
+
+    save(sessions, row())
+    run(sessions, Camera())
+    with sessions() as session:
+        assert session.scalar(select(Observation.images)) == 3
+
+
 def test_changed_flare_is_worked_out_again(sessions):
     save(sessions, row())
     run(sessions, Fake())

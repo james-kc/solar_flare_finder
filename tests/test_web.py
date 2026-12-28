@@ -230,6 +230,32 @@ def test_filtering_by_an_instrument_opens_its_mission():
     assert "open=Hinode" not in page  # so it closes again without the filter
 
 
+def test_number_of_images():
+    with sessions() as session:  # flare 2 keeps its result from before images were counted
+        xrt = select(Observation).filter_by(flare_id=1, instrument="XRT")
+        session.scalars(xrt).one().images = 214
+        session.commit()
+    try:
+        page = client.get("/?open=Hinode").text
+        assert '>214<span class="hidden"> images</span></span>' in page
+        assert page.count('style="--shade:30%">yes</span>') == 1
+        page = client.get("/flares/1").text
+        assert '<span class="amount">214<span class="hidden"> images</span></span>' in page
+        assert '<td>214<span class="hidden"> images</span></td>' in page
+        page = client.get("/flares/2").text
+        assert '<span class="amount">yes</span>' in page and "<td>yes</td>" in page
+        observations = client.get("/api/flares/1").json()["observations"]
+        images = {o["instrument"]: o["images"] for o in observations}
+        assert images["XRT"] == 214 and images["IRIS"] is None
+        header, *rows = client.get("/flares.csv?sort=class").text.splitlines()
+        column = header.split(",").index("XRT_images")
+        assert [r.split(",")[column] for r in rows] == ["214", ""]
+    finally:
+        with sessions() as session:
+            session.scalars(xrt).one().images = None
+            session.commit()
+
+
 def test_blank_form_shows_everything():
     page = client.get("/?start=&end=&min_class=&min_coverage=")
     assert page.status_code == 200 and "2 flares" in page.text

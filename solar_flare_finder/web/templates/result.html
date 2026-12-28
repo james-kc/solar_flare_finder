@@ -8,7 +8,7 @@
 {%- if state[code] == "observed" %}
 {%- set f = o.frac_obs %}
 {%- set tone = shade(f) | int -%}
-<span class="v yes{{ ' deep' if tone > 60 }}" style="--shade:{{ tone }}%">{{ "yes" if f is none else "<1%" if f < 0.01 else "{:.0f}%".format(100 * f) }}</span>
+<span class="v yes{{ ' deep' if tone > 60 }}" style="--shade:{{ tone }}%">{{ image_count(o) if f is none else "<1%" if f < 0.01 else "{:.0f}%".format(100 * f) }}</span>
 {%- elif state[code] == "not observed" %}<span class="v" title="Not observed">–</span>
 {%- elif state[code] == "unknown" %}<span class="v unknown" title="Unknown">?</span>
 {%- else %}<span class="v unknown" title="Not checked yet">…</span>

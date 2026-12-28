@@ -157,7 +157,7 @@ def parse_hinode(content: bytes) -> list[Window]:
         position = [float(row[fields[k]]) for k in ("xcen", "ycen", "fovx", "fovy")]
         # SOT/SP rows are single slit positions with no width. HCR has the whole scans.
         if np.isfinite(position).all() and min(position[2:]) > 0:
-            out.append(Window(start, start + exposure, *position))
+            out.append(Window(start, start + exposure, *position, image=True))
     return out
 
 
