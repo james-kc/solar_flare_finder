@@ -65,7 +65,7 @@ def page(site):
 
 def test_graph_draws_and_zooms_with_the_rows(page):
     page.goto(f"/flares/{ID}")
-    curve = page.locator("#light-curves svg path")
+    curve = page.locator("#light-curves svg:not(.loading) path")  # not the loading animation
     expect(curve).to_have_count(1)
     bar = page.locator(".track i:not(.whole)")
     before, width = curve.get_attribute("d"), bar.bounding_box()["width"]
@@ -92,6 +92,18 @@ def test_search_follows_a_change_and_theme_is_kept(page):
     page.locator('.chip:has([value="IRIS"])').click()
     page.wait_for_url("**observed_by=IRIS**")
     expect(page.locator("html")).to_have_attribute("data-theme", "light")
+
+
+def test_filters_stay_in_place_when_the_results_change(page):
+    page.set_viewport_size({"width": 1440, "height": 600})
+    page.goto("/")
+    page.evaluate("scrollTo(0, 300)")
+    chip = page.locator('.chip:has([value="IRIS"])')
+    before = chip.bounding_box()["y"]
+    chip.locator("input").evaluate("e => e.click()")  # page.click could scroll by itself
+    page.wait_for_url("**observed_by=IRIS**")
+    expect(chip.locator("input")).to_be_focused()
+    assert page.evaluate("scrollY") == 300 and chip.bounding_box()["y"] == before
 
 
 def test_no_instrument_is_cut_off(page):
