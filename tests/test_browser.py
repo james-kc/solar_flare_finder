@@ -138,6 +138,31 @@ def test_missions_open_without_javascript(site):
         browser.close()
 
 
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_phone_cards_group_instruments_by_mission(page, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.set_viewport_size({"width": 390, "height": 900})
+    page.goto("/?start=2013-11-09&end=2013-11-09")
+    card = page.locator("tbody tr", has=page.locator(f'a[href="/flares/{ID}"]'))
+    names = card.locator(".mission")
+    expect(names).to_have_text(["RHESSI", "Fermi", "SDO", "Hinode", "IRIS"])
+    # What is beside each name, from left to right.
+    rows = card.evaluate("""card => {
+      const cells = [...card.querySelectorAll("td:not(.class)")].filter(e => e.offsetWidth);
+      return cells.filter(e => e.matches(".mission")).map(name => {
+        const bottom = Math.round(name.getBoundingClientRect().bottom);
+        return cells
+          .filter(e => e !== name && Math.abs(e.getBoundingClientRect().bottom - bottom) < 3)
+          .map(e => e.querySelector(".short")?.textContent ?? "");
+      });
+    }""")
+    sdo, hinode = ["AIA", "HMI", "MEGSA", "MEGSB", "ESP"], ["EIS", "XRT", "SOT"]
+    assert rows == [[""], [""], sdo, hinode, [""]]
+    assert page.evaluate("document.documentElement.scrollWidth") == 390
+    page.set_viewport_size({"width": 1440, "height": 900})
+    expect(names.first).to_be_hidden()
+
+
 def test_sort_list_is_only_for_phones(page):
     page.goto("/?sort=-class")
     page.locator(".toggle").evaluate("e => e.click()")  # open the filters at every width

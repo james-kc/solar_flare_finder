@@ -111,7 +111,8 @@
     <td class="class"><span class="badge {{ flare.class_letter }}">{{ flare.class_ }}</span></td>
     {% if found %}{% for m in missions %}
     {% set state = states(flare, m.codes) %}
-    {# A phone always shows the instruments, and a computer shows the count when the mission is closed. #}
+    {# A phone always shows the mission's name and instruments, and a computer shows the count when it is closed. #}
+    <td class="mission">{{ m.name }}</td>
     {% for code in m.codes %}{% include "result.html" %}{% endfor %}
     {% if not m.open %}{% include "closed.html" %}{% endif %}
     {% endfor %}

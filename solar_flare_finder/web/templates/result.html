@@ -1,8 +1,10 @@
+{# On a phone, the mission's name is already beside an instrument that shares it. #}
+{% set label %}{% if code | upper != m.name | upper %}<span class="short">{{ code }}</span>{% endif %}{% endset -%}
 {% set o = found.get(code) -%}
 {% if state[code] == "not operating" -%}
-<td class="off{{ "" if m.open else " folded" }}"><span class="hidden">not operating</span></td>
+<td class="off{{ "" if m.open else " folded" }}">{{ label }}<span class="hidden">not operating</span></td>
 {%- else -%}
-<td{% if not m.open %} class="folded"{% endif %}><span class="short">{{ code }}</span>
+<td{% if not m.open %} class="folded"{% endif %}>{{ label }}
 {%- if state[code] == "observed" %}
 {%- set f = o.frac_obs %}
 {%- set tone = shade(f) | int -%}

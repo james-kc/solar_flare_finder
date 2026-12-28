@@ -176,6 +176,8 @@ def test_stopped_instruments_still_count():
         assert "1 of 5: AIA observed, HMI not checked yet, MEGSA not operating," in page
         opened = client.get("/?start=2016-01-01&open=SDO").text
         assert "MEGSA" in headings(opened)
+        # A phone names it too, rather than leaving it out.
+        assert '<span class="short">MEGSA</span><span class="hidden">not operating' in page
     finally:
         with sessions() as session:
             session.delete(session.get(Flare, 4))
