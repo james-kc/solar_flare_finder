@@ -39,7 +39,25 @@ docker compose -f docker/docker-compose.yml run -d daily backfill --instrument I
 
 The daily job also writes `flares.db.backup` next to the database. **Copy it to another machine**, because it does not protect you if the server is lost. Point an uptime monitor at `/health`, which fails if the flare list is two days out of date.
 
-To run it without Docker, for example in Proxmox containers behind a Cloudflare Tunnel, start from the two files in `deploy/`.
+### Without Docker
+
+`deploy/` has the settings for running it directly on Debian 13, for example in Proxmox containers behind Caddy and a Cloudflare Tunnel. As root:
+
+```bash
+apt install -y curl git python3-venv
+useradd --system flares
+mkdir -p /opt/solar-flare-finder/data && cd /opt/solar-flare-finder
+chown flares data                                                # put an existing flares.db here, if you have one
+git clone https://github.com/james-kc/solar_flare_finder repo
+cp repo/deploy/*.service repo/deploy/*.timer /etc/systemd/system/  # set Caddy's address in solar-flare-finder@.service
+systemctl daemon-reload
+bash repo/deploy/update.sh
+systemctl enable --now solar-flare-finder@web solar-flare-finder@daily solar-flare-finder-update.timer
+```
+
+It then looks at `main` every five minutes, and installs a new version once its tests have passed on GitHub. If the site does not work afterwards, it goes back to the previous version and waits for a newer one. See what it did with `journalctl -u solar-flare-finder-update`. It does not change the files in `/etc/systemd/system`, or add columns to the database: a version that needs a new column is undone until you add it.
+
+### Limits and updates
 
 Each visitor can start 60 new light curve downloads an hour, counted by address, and all visitors together 300. If you use your own proxy instead of the Docker setup, start uvicorn with `--host 127.0.0.1` and have the proxy set `X-Forwarded-For`, replacing any value the visitor sent. If the proxy is not on the same machine, also set `FORWARDED_ALLOW_IPS` to its address. Otherwise all visitors share one limit.
 

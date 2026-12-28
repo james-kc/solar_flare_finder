@@ -1,0 +1,9 @@
+[Unit]
+Description=Look for a new version of Solar Flare Finder every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target

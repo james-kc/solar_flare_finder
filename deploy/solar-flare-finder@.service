@@ -1,4 +1,4 @@
-# Runs the site without Docker, from /opt/solar-flare-finder.
+# Runs the site without Docker. update.sh installs it in /opt/solar-flare-finder/current.
 # @web is the website. @daily updates and backs up once a day.
 [Unit]
 Description=Solar Flare Finder (%i)
@@ -8,12 +8,12 @@ Wants=network-online.target
 [Service]
 User=flares
 WorkingDirectory=/opt/solar-flare-finder
-Environment=PATH=/opt/solar-flare-finder/.venv/bin:/usr/bin:/bin
+Environment=PATH=/opt/solar-flare-finder/current/.venv/bin:/usr/bin:/bin
 Environment=HOME=/opt/solar-flare-finder/data
 Environment=SFF_DATABASE=/opt/solar-flare-finder/data/flares.db
 # Change this to the address of the Caddy container.
 Environment=FORWARDED_ALLOW_IPS=192.168.4.41
-ExecStart=/bin/sh docker/entrypoint.sh %i
+ExecStart=/bin/sh current/docker/entrypoint.sh %i
 Restart=always
 RestartSec=10
 NoNewPrivileges=yes

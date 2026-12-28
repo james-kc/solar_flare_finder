@@ -5,7 +5,7 @@ A website, JSON API and CSV that show which instruments observed each solar flar
 ## Commands
 
 ```bash
-.venv/bin/pytest -q                                              # no network needed, a few seconds
+.venv/bin/pytest -q                                              # needs Chrome but no network, a few seconds
 .venv/bin/ruff check . && .venv/bin/ruff format --check solar_flare_finder tests
 .venv/bin/uvicorn solar_flare_finder.web.app:app --port 8000     # restart after Python changes
 ```

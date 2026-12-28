@@ -14,7 +14,7 @@ Rough estimate: 16 hours or more, and about 60 GB of downloads, mostly for Fermi
 
 ## Put it online
 
-- Choose a server and a domain name, then follow "Host it" in the README. The Docker setup has been tested, but not with a real domain and certificate, or with a full daily update.
+- Choose a server and a domain name, then follow "Host it" in the README. The Docker setup and `deploy/` have been tested, but not with a real domain and certificate, or with a full daily update.
 - Copy the nightly backup to another machine.
 - Point an uptime monitor at `/health`.
 
@@ -26,7 +26,7 @@ Rough estimate: 16 hours or more, and about 60 GB of downloads, mostly for Fermi
 ## Not tested yet
 
 - Safari, Firefox and real phones, most of all pinching to zoom the graph.
-- The graph's zoom and the search page's JavaScript have no permanent automated tests.
+- Touch on the graph has no permanent automated test. Zooming with a mouse does.
 
 ## Known limits
 

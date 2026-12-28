@@ -1,0 +1,8 @@
+[Unit]
+Description=Update Solar Flare Finder from GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/solar-flare-finder/current/deploy/update.sh

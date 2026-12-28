@@ -26,6 +26,7 @@ dev = [
     "pytest",
     "httpx",
     "pandas",
+    "playwright",
     "matplotlib",
     "ruff",
     "sphinx",
