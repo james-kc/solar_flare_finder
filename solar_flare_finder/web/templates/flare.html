@@ -4,6 +4,8 @@
 {% block main %}
 {% macro pct(value) %}{{ "–" if value is none else "{:.1f}%".format(100 * value) }}{% endmacro %}
 {% macro at(p) %}data-start="{{ p.start }}" data-end="{{ p.end }}" style="left:{{ p.left }}%;width:{{ p.width }}%"{% endmacro %}
+{% macro clock(time) %}{% if time.date() != flare.flare_peak.date() %}{{ time.strftime("%Y-%m-%d ") }}{% endif %}{{ time.strftime("%H:%M") }}{% endmacro %}
+{% macro period(p) %}{% set start = clock(p.start) %}{% set end = p.end.strftime("%H:%M") if p.end.date() == p.start.date() else clock(p.end) %}<span>{{ start }}{% if not start.endswith(end) %} to {{ end }}{% endif %}</span>{% endmacro %}
 {% macro yes(value) %}{{ "–" if value is none else "yes" if value else "no" }}{% endmacro %}
 <p class="back"><a href="/{% if search %}?{{ search }}{% endif %}">Back to {{ "results" if search else "search" }}</a></p>
 <div class="title">
@@ -11,7 +13,7 @@
     <h1><span class="badge {{ flare.class_letter }}">{{ flare.class_ }}</span> <span class="hidden">flare,</span> {{ flare.flare_peak.strftime("%-d %B %Y") }}</h1>
     <dl>
       {% for name, time in [("Start", flare.flare_start), ("Peak", flare.flare_peak), ("End", flare.flare_end)] %}
-      <div><dt>{{ name }} (UTC)</dt><dd>{% if not time %}not recorded{% else %}{% if time.date() != flare.flare_peak.date() %}{{ time.strftime("%Y-%m-%d ") }}{% endif %}{{ time.strftime("%H:%M") }}{% endif %}</dd></div>
+      <div><dt>{{ name }} (UTC)</dt><dd>{% if not time %}not recorded{% else %}{{ clock(time) }}{% endif %}</dd></div>
       {% endfor %}
       <div><dt>Active region</dt><dd>{{ flare.noaa_ar or "not recorded" }}</dd></div>
       <div><dt>Position</dt><dd>{% if flare.hpc_x is none %}unknown{% else %}{{ flare.hpc_x | round | int }}″, {{ flare.hpc_y | round | int }}″ ({{ flare.position_source }}){% endif %}</dd></div>
@@ -46,6 +48,15 @@
 <p class="note"><span class="mouse">Drag across the graph to zoom in: sideways for time, up or down for intensity, or diagonally for both. Double-click to go back.</span><span class="touch">Pinch the graph to zoom in, then drag with one finger to move around. Tap to read values. Double-tap to go back.</span></p>
 <p class="note">Each curve runs from its lowest value (0) to its highest (1) in this period, so compare their timing, not their brightness. Sudden jumps in the RHESSI curve are often its attenuators moving, not the flare. <a href="/api/flares/{{ flare.id }}/lightcurve">Measured values as JSON</a></p>
 <script src="{{ static('light_curves.js') }}" defer></script>
+{% if images %}
+<h2>When images were taken</h2>
+<dl class="images">
+  {% for code, (periods, closest, note) in images.items() %}
+  <div><dt>{{ code }}</dt> <dd>{% for p in periods %}{% if p is sameas closest %}<strong>{{ period(p) }} ({{ note }})</strong>{% else %}{{ period(p) }}{% endif %}{{ ", " if not loop.last }}{% endfor %}</dd></div>
+  {% endfor %}
+</dl>
+<p class="note">Times are UTC. Images less than two minutes apart are shown as one range.{% if "SOT" in images %} SOT's times can be scans instead of images, because the stored times do not say which.{% endif %}</p>
+{% endif %}
 <details>
 <summary>Coverage of the rise and fall</summary>
 <table>

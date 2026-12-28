@@ -132,6 +132,21 @@ def seconds(time: datetime) -> float:
     return time.replace(tzinfo=UTC).timestamp()
 
 
+def closest_to_peak(periods: list, peak: datetime) -> tuple:
+    """The period closest to the flare's peak, and how to describe it."""
+    closest = min(periods, key=lambda p: max(p.start - peak, peak - p.end, timedelta(0)))
+    if closest.start <= peak <= closest.end:
+        return closest, "covers the peak"
+    after = closest.start > peak
+    # Between the times as the page shows them, which are without seconds.
+    time, peak = (
+        t.replace(second=0, microsecond=0) for t in (closest.start if after else closest.end, peak)
+    )
+    minutes = abs(time - peak) // timedelta(minutes=1)
+    gap = f"{minutes} minute{'' if minutes == 1 else 's'}" if minutes else "less than a minute"
+    return closest, f"closest to the peak, {gap} {'after' if after else 'before'}"
+
+
 def runs(session: Session) -> dict[str, UpdateRun]:
     return {r.source: r for r in session.scalars(select(UpdateRun))}
 
@@ -281,6 +296,11 @@ def flare_page(request: Request, session: Db, flare_id: int):
     bars = {code: [] for code in INSTRUMENTS}
     for w in flare.windows:
         bars[w.instrument].append(place(w.start, w.end))
+    images = {}
+    for code, instrument in INSTRUMENTS.items():
+        periods = sorted((w for w in flare.windows if w.instrument == code), key=lambda w: w.start)
+        if instrument.spec.snapshots and periods:
+            images[code] = (periods, *closest_to_peak(periods, flare.flare_peak))
     times = (flare.flare_start, flare.flare_peak, flare.flare_end)
     try:
         came_from = urlsplit(request.headers.get("referer", ""))
@@ -293,6 +313,7 @@ def flare_page(request: Request, session: Db, flare_id: int):
             "flare": flare,
             "results": flare.results,
             "bars": bars,
+            "images": images,
             "whole": place(flare.flare_start, flare.flare_end or flare.flare_peak),
             "marks": [place(t) for t in times if t],
             "search": came_from.query if came_from.path == "/" else "",

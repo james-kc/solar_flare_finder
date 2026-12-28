@@ -145,6 +145,8 @@ thead th { font-size: .85rem; font-weight: 500; color: var(--muted); } tbody th 
 .status { position: absolute; z-index: 1; left: var(--left); padding-right: .5rem; background: var(--card); color: var(--muted); line-height: 1.7rem; }
 /* The gaps between the dashes are the card's colour, so the lines also show on top of the bars. */
 .over .mark { min-width: 1px; background: repeating-linear-gradient(var(--muted) 0 3px, var(--card) 3px 7px); } .over .cross { width: 1px; background: var(--text); }
+.images { display: grid; gap: .4rem; margin-bottom: .75rem; } .images div { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: baseline; }
+.images dd { font-size: .95rem; } .images strong { font-weight: 500; background: var(--tint); border-radius: 4px; } .images span { white-space: nowrap; }
 summary { cursor: pointer; color: var(--accent); }
 
 @media (max-width: 74rem) {

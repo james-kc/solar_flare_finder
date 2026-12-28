@@ -256,6 +256,62 @@ def test_number_of_images():
             session.commit()
 
 
+def image_times(*periods, instrument="XRT"):
+    """What flare 1's page says when these are the periods with images, in minutes from the peak."""
+    times = [[PEAK + timedelta(minutes=m) for m in period] for period in periods]
+    with sessions() as session:
+        added = [
+            ObservationWindow(flare_id=1, instrument=instrument, start=start, end=end)
+            for start, end in times
+        ]
+        session.add_all(added)
+        session.commit()
+        try:
+            page = client.get("/flares/1").text
+        finally:
+            for window in added:
+                session.delete(window)
+            session.commit()
+    found = re.search(rf"<dt>{instrument}</dt>\s*<dd>(.*?)</dd>", page, re.DOTALL)
+    return " ".join(re.sub("<(?!/?strong)[^>]*>", "", found[1]).split()) if found else None
+
+
+@pytest.mark.parametrize(
+    "periods, text",
+    [
+        # Stored in any order. One image lasts a moment, so it has one time and not a range.
+        (
+            [(5, 8), (-10, -9.99), (-6, -3)],
+            "06:22, <strong>06:26 to 06:29 (closest to the peak, 3 minutes before)</strong>, "
+            "06:37 to 06:40",
+        ),
+        ([(1.5, 1.51)], "<strong>06:33 (closest to the peak, 1 minute after)</strong>"),
+        (
+            [(0.5, 0.51)],
+            "<strong>06:32 (closest to the peak, less than a minute after)</strong>",
+        ),
+        ([(-12, -9), (-2, 4)], "06:20 to 06:23, <strong>06:30 to 06:36 (covers the peak)</strong>"),
+        # Another day than the peak's needs its date.
+        (
+            [(-400, -390)],
+            "<strong>2013-11-08 23:52 to 00:02 (closest to the peak, 390 minutes before)</strong>",
+        ),
+        (
+            [(-500, -499.99), (-450, -440), (0, 1050)],
+            "2013-11-08 22:12, 2013-11-08 23:02 to 23:12, "
+            "<strong>06:32 to 2013-11-10 00:02 (covers the peak)</strong>",
+        ),
+    ],
+)
+def test_image_times(periods, text):
+    assert image_times(*periods) == text
+
+
+def test_image_times_are_only_for_separate_images():
+    assert image_times((-2, 4), instrument="IRIS") is None
+    assert "When images were taken" not in client.get("/flares/1").text  # none are stored
+
+
 def test_blank_form_shows_everything():
     page = client.get("/?start=&end=&min_class=&min_coverage=")
     assert page.status_code == 200 and "2 flares" in page.text

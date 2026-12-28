@@ -138,6 +138,32 @@ def test_missions_open_without_javascript(site):
         browser.close()
 
 
+def test_image_times_fit_a_phone_without_javascript(site):
+    with sessions() as session:  # far more separate periods than any flare has so far
+        times = [PEAK + timedelta(minutes=3 * n) for n in range(-200, 200)]
+        added = [
+            ObservationWindow(flare_id=ID, instrument="XRT", start=t, end=t + timedelta(minutes=1))
+            for t in times
+        ]
+        session.add_all(added)
+        session.commit()
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(channel="chrome")
+                page = browser.new_page(base_url=site, java_script_enabled=False)
+                page.set_viewport_size({"width": 390, "height": 900})
+                page.goto(f"/flares/{ID}")
+                expect(page.get_by_text("(covers the peak)")).to_be_visible()
+                box = page.locator(".images").evaluate("e => [e.scrollWidth, e.clientWidth]")
+                assert box[0] == box[1]
+                assert page.evaluate("document.documentElement.scrollWidth") == 390
+                browser.close()
+        finally:
+            for window in added:
+                session.delete(window)
+            session.commit()
+
+
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_phone_cards_group_instruments_by_mission(page, scheme):
     page.emulate_media(color_scheme=scheme)
