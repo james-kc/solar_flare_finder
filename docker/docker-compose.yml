@@ -1,0 +1,33 @@
+name: solar-flare-finder
+
+x-app: &app
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+  image: solar-flare-finder
+  volumes:
+    - flare_data:/app/data
+  restart: unless-stopped
+
+services:
+  web:
+    <<: *app
+    command: web
+    environment:
+      FORWARDED_ALLOW_IPS: "*"  # only Caddy can reach it, and it passes on each visitor's address
+
+  daily:
+    <<: *app
+    command: daily
+
+  caddy:
+    image: caddy:2
+    command: caddy reverse-proxy --from ${SITE_DOMAIN:?set SITE_DOMAIN to your domain name} --to web:8000
+    ports: ["80:80", "443:443"]
+    volumes:
+      - caddy_data:/data
+    restart: unless-stopped
+
+volumes:
+  flare_data:
+  caddy_data:

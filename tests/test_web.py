@@ -1,0 +1,268 @@
+import re
+from datetime import datetime, timedelta
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from solar_flare_finder.instruments.base import NoData
+from solar_flare_finder.pipeline import light_curves
+from solar_flare_finder.pipeline.build_flare_list import flare_row
+from solar_flare_finder.storage.models import Flare, Observation, ObservationWindow, UpdateRun
+from solar_flare_finder.web import app as app_module
+from solar_flare_finder.web import filters
+from solar_flare_finder.web.app import app, downloads, sessions
+
+client = TestClient(app)
+PEAK = datetime(2013, 11, 9, 6, 32)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def data():
+    with sessions() as session:
+        for id, class_, flux, iris in ((1, "C3.4", 3.4e-6, 0.6), (2, "M1.0", 1e-5, 0.2)):
+            ends = PEAK - timedelta(minutes=12), PEAK, PEAK + timedelta(minutes=9)
+            session.add(Flare(**flare_row(id, *ends, class_, flux)))
+            session.flush()
+            session.add(
+                Observation(flare_id=id, instrument="IRIS", status="observed", frac_obs=iris)
+            )
+            session.add(Observation(flare_id=id, instrument="XRT", status="observed"))
+            session.add(ObservationWindow(flare_id=id, instrument="IRIS", start=PEAK, end=ends[2]))
+        session.commit()
+
+
+def total(query):
+    return client.get(f"/api/flares?{query}").json()["total"]
+
+
+def test_filters():
+    assert total("") == 2
+    assert total("min_class=M1") == 1
+    assert total("end=2013-11-09&start=2013-11-09") == 2
+    assert total("end=2013-11-08") == 0
+    assert total("observed_by=IRIS&observed_by=XRT") == 2
+    assert total("observed_by=IRIS&observed_by=XRT&min_coverage=50") == 1
+    assert total("observed_by=IRIS&observed_by=EIS") == 0
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["min_class=Q1", "min_class=Mx", "observed_by=HST", "start=x", "position=x", "end=9999-12-31"],
+)
+def test_bad_input(query):
+    assert client.get(f"/api/flares?{query}").status_code == 422
+    page = client.get(f"/?{query}")
+    assert page.status_code == 422 and 'role="alert"' in page.text
+
+
+def test_position():
+    places = ((479, 0, "HEK"), (0, -480, "SWPC"), (600, 600, "XRS"), (1500, 0, "XRS"))
+    with sessions() as session:
+        for id, (x, y, source) in enumerate(places, 11):
+            row = flare_row(id, PEAK, PEAK, None, "C1.0", 1e-6)
+            session.add(Flare(**row | {"hpc_x": x, "hpc_y": y, "position_source": source}))
+        session.commit()
+    try:
+        found = {p: sorted(order(f"position={p}")) for p in ("centre", "middle", "limb")}
+        assert found == {"centre": [11], "middle": [12], "limb": [13, 14]}
+        assert sorted(order("exclude_approximate=1")) == [11, 12]
+        assert total("position=limb&exclude_approximate=1") == 0 and total("position=") == 6
+        assert len(client.get("/flares.csv?position=limb").text.splitlines()) == 3
+        page = client.get("/?position=limb&min_class=C1").text
+        assert "2 more flares match" in page and 'value="limb" checked' in page
+        assert "position=limb&amp;min_class=C1&amp;sort=-class" in page  # the headings keep it
+        assert "1 more flare matches" in client.get("/?position=limb&min_class=M1").text
+        page = client.get("/?exclude_approximate=false").text
+        assert 'value="1" checked' not in page and "no known position" not in page
+    finally:
+        with sessions() as session:
+            for id in range(11, 15):
+                session.delete(session.get(Flare, id))
+            session.commit()
+
+
+def order(query):
+    return [f["id"] for f in client.get(f"/api/flares?{query}").json()["flares"]]
+
+
+def test_sort():
+    assert order("sort=class") == [1, 2] and order("sort=-class") == [2, 1]
+    assert order("sort=IRIS") == [2, 1] and order("sort=-IRIS") == [1, 2]
+    rows = client.get("/flares.csv?sort=-class").text.splitlines()[1:]
+    assert [r.split(",")[0] for r in rows] == ["2", "1"]
+    assert client.get("/?sort=nonsense").status_code == 422
+
+
+def test_unknown_results_sort_last_both_ways():
+    with sessions() as session:
+        for id, status, fraction in ((1, "unknown", None), (2, "not_observed", 0)):
+            session.add(
+                Observation(flare_id=id, instrument="FERMI", status=status, frac_obs=fraction)
+            )
+        session.commit()
+    assert order("sort=FERMI") == order("sort=-FERMI") == [2, 1]
+
+
+def test_heading_reverses_and_keeps_the_search():
+    page = client.get("/?min_class=C1&sort=-IRIS").text
+    assert "min_class=C1&amp;sort=IRIS#results" in page and 'aria-sort="descending"' in page
+
+
+def test_pages_keep_the_search(monkeypatch):
+    monkeypatch.setattr(app_module, "PAGE_SIZE", 1)
+    page = client.get("/?min_class=C1&observed_by=IRIS&page=9").text  # past the end
+    assert "min_class=C1&amp;observed_by=IRIS&page=1#results" in page
+    assert 'aria-current="page">2</a>' in page and ">Next<" not in page
+    assert "Go to page" not in page  # only for long lists
+
+
+def test_blank_form_shows_everything():
+    page = client.get("/?start=&end=&min_class=&min_coverage=")
+    assert page.status_code == 200 and "2 flares" in page.text
+
+
+def test_input_is_escaped():
+    assert "<script>x" not in client.get("/?min_class=<script>x").text
+    assert '"x' not in client.get("/flares/1", headers={"referer": 'http://a/?q="x'}).text
+
+
+def test_csv():
+    header, *rows = client.get("/flares.csv?observed_by=IRIS").text.splitlines()
+    assert len(rows) == 2
+    by_id = {r.split(",")[0]: dict(zip(header.split(","), r.split(","))) for r in rows}
+    assert by_id["1"]["IRIS_frac_obs"] == "0.6"
+    assert all(len(r.split(",")) == len(header.split(",")) for r in rows)
+
+
+@pytest.mark.parametrize("path", ["/", "/flares/1", "/about", "/api/flares/1", "/api/instruments"])
+def test_pages(path):
+    assert client.get(path).status_code == 200
+
+
+def test_light_curves_are_downloaded_once(monkeypatch):
+    calls = []
+
+    def goes(day, satellite):
+        calls.append(satellite)
+        return day, [(np.arange(86400), np.arange(1, 86401))] * 2
+
+    def missing(day):
+        raise NoData("none")
+
+    monkeypatch.setattr(light_curves, "goes_day", goes)
+    monkeypatch.setattr(light_curves, "rhessi_day", missing)
+    monkeypatch.setattr(light_curves, "eve_day", missing)
+    with sessions() as session:
+        session.get(Flare, 1).satellite = 15
+        session.commit()
+    first, second = (client.get("/api/flares/1/lightcurve") for _ in range(2))
+    assert first.json() == second.json() and calls == [15]
+    long, short, rhessi, *_ = first.json()["series"]
+    assert long["seconds"][-1] == pytest.approx(1512, abs=2) and rhessi["problem"] == "no data"
+
+
+def test_only_two_downloads_at_once():
+    assert downloads.acquire(blocking=False) and downloads.acquire(blocking=False)
+    try:
+        reply = client.get("/api/flares/2/lightcurve")
+    finally:
+        downloads.release(2)
+    assert reply.status_code == 503 and reply.headers["Retry-After"]
+
+
+def test_rows_line_up_with_the_graph():
+    page = client.get("/flares/1").text
+    # The graph runs from 06:17:54 to 06:43:06, so the 06:32 peak is 55.952% along.
+    peak = 'data-start="1383978720.0" data-end="1383978720.0" style="left:55.952%;width:0.0%"'
+    assert f'class="mark" {peak}' in page and page.count('class="mark"') == 3
+    assert 'style="left:55.952%;width:35.714%"' in page  # IRIS, from the peak to the end
+
+
+def test_unchecked_flares_and_the_way_back():
+    with sessions() as session:
+        times = (PEAK - timedelta(days=9), PEAK - timedelta(days=8), None)
+        session.add(Flare(**flare_row(3, *times, "B1.0", 1e-7)))
+        session.commit()
+    assert "not checked yet" in client.get("/?end=2013-11-02").text
+    page = client.get("/flares/3", headers={"referer": "http://site/?sort=class&page=2"}).text
+    assert 'href="/?sort=class&amp;page=2"' in page and page.count('class="mark"') == 2
+    with sessions() as session:
+        session.delete(session.get(Flare, 3))
+        session.commit()
+
+
+def test_flare_page_is_not_shared_and_survives_a_bad_referer():
+    reply = client.get("/flares/1", headers={"referer": "http://[bad/?a"})
+    assert reply.status_code == 200 and "private" in reply.headers["Cache-Control"]
+
+
+def test_missing_flare():
+    assert client.get("/flares/99").status_code == 404
+    for id in ("99999999999999999999", "-99999999999999999999"):
+        assert client.get(f"/api/flares/{id}").status_code == 404
+
+
+def test_health_fails_when_out_of_date():
+    assert client.get("/health").status_code == 503
+    with sessions() as session:
+        session.add(UpdateRun(source="FLARES", last_attempt=PEAK, last_success=datetime.now()))
+        session.commit()
+    assert client.get("/health").status_code == 200
+
+
+def test_csv_holds_no_connection_while_sending(monkeypatch):
+    monkeypatch.setattr(filters, "CSV_BATCH", 1)
+    pool = sessions.kw["bind"].pool
+    before, sent = pool.checkedout(), []
+    for text in filters.csv_lines(sessions, filters.Search()):
+        assert pool.checkedout() == before
+        sent.append(text)
+    assert "".join(sent) == client.get("/flares.csv").text and len(sent) == 3
+
+
+def test_repeated_instruments_count_once():
+    assert filters.Search(observed_by=["IRIS", "XRT", "IRIS"]).observed_by == ["IRIS", "XRT"]
+    assert client.get("/?" + "observed_by=IRIS&" * 1500).text.count("observed_by=IRIS") < 100
+
+
+def test_each_visitor_has_a_download_limit(monkeypatch):
+    monkeypatch.setattr(app_module, "HOURLY_DOWNLOADS", 1)
+    monkeypatch.setattr(app_module, "started", {})
+    monkeypatch.setattr(light_curves, "save", lambda session, flare: "{}")
+    codes = [client.get("/api/flares/2/lightcurve").status_code for _ in range(3)]
+    assert codes == [200, 429, 429]  # and the refusals gave back their download slots
+    monkeypatch.setattr(app_module, "HOURLY_DOWNLOADS_ALL", 2)  # refusals do not count
+    other = TestClient(app, client=("other", 1))
+    assert other.get("/api/flares/2/lightcurve").status_code == 200
+    third = TestClient(app, client=("third", 1))
+    assert third.get("/api/flares/2/lightcurve").status_code == 429
+
+
+def test_robots_and_docs():
+    assert "Disallow: /api/" in client.get("/robots.txt").text
+    page = client.get("/docs").text
+    assert "https://" not in page
+    for address in re.findall(r'(?:src|href)="([^"]+)"', page):
+        assert client.get(address).status_code == 200
+
+
+def test_error_details_are_not_public():
+    with sessions() as session:
+        session.add(UpdateRun(source="EIS", last_attempt=PEAK, error="OSError: /secret/path"))
+        session.commit()
+    reply = client.get("/api/instruments")
+    assert "secret" not in reply.text and "latest update failed" in reply.text
+
+
+@pytest.mark.parametrize("path", ["/", "/flares/1", "/flares.csv", "/static/site.js", "/none"])
+def test_security_headers(path):
+    reply = client.get(path)
+    assert reply.headers["X-Content-Type-Options"] == "nosniff"
+    assert "script-src 'self';" in reply.headers["Content-Security-Policy"]
+    assert "<script>" not in reply.text  # the policy would block it
+
+
+def test_no_redirect_to_the_name_a_visitor_sent():
+    reply = client.get("/about/", headers={"host": "evil.example"}, follow_redirects=False)
+    assert reply.status_code == 404

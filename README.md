@@ -1,24 +1,91 @@
 # Solar Flare Finder
-A collection of IDL scripts to create a database of solar flares with Boolean columns for observations made by the following instruments:
-![instrument_info](https://github.com/james-kc/solar_flare_finder/assets/78704331/13d1d469-86dd-474f-bdf9-464d3e958cf7)
 
-* Boolean "observed" columns (e.g. RSI_OBSERVED) are 1 for flares where the instrument made at least one measurement between the GOES start and end times.
-* "Fraction observed" columns (e.g. RSI_FRAC_OBS) return the fraction of the total flare time (time delta between GOES start and end times) observed by the instrument.
-* "Fraction observed rise" columns (e.g. RSI_FRAC_OBS_RISE) return the fraction of the flare "rise" time (time delta between GOES start and peak times) observed by the instrument.
-* "Fraction observed fall" columns (e.g. RSI_FRAC_OBS_FALL) return the fraction of the flare "fall" time (time delta between GOES peak and end times) observed by the instrument.
-* RSI_FLARE_TRIGGERED is a Boolean column representing whether RHESSI flagged any of its observations as having seen a flare. This was included to investigate RHESSI flare flag inaccuracies (See the following appendix:   [APPENDIX - RHESSI Flare Flag Inaccuracies.pdf](https://github.com/james-kc/solar_flare_finder/files/15418652/APPENDIX.-.RHESSI.Flare.Flag.Inaccuracies.pdf))
+Find solar flares that several instruments observed at the same time. The project has a searchable website, a JSON API and a CSV download, covers 1995 to now and updates itself daily.
 
-## Existing Data
-[instr_observed_flare_list.csv](https://github.com/james-kc/solar_flare_finder/blob/main/instr_observed_flare_list.csv) contains the above information for the time range 2010-04-13 to 2019-05-30.
+Instruments: RHESSI, Fermi/GBM, SDO/EVE MEGS-A and MEGS-B, Hinode/EIS, XRT and SOT, and IRIS.
 
-## Running the Code
-It is planned that this project will be moved to Python using SunPy which will improve accessibility. For those who are prepared to venture into the unknown, this is where you should start:
-1. Run [generate_flare_list.pro](https://github.com/james-kc/solar_flare_finder/blob/main/generate_flare_list.pro) in the following form: `generate_flare_list, '2023-10-01', '2023-10-02'`.
-2. Edit [line 30 compile_obs_table.pro](https://github.com/james-kc/solar_flare_finder/blob/ce49ecdae793924d7d5250704eff92022c503e61/compile_obs_table.pro#L30C32-L30C108) to point to the flare list generated in step 1 (e.g. `flare_lists_csv/joined_her_2010-4-10_2019-5-31+gev_2010-04-11_2019-06-01.csv`).
-3. Run [compile_obs_table.pro](https://github.com/james-kc/solar_flare_finder/blob/main/compile_obs_table.pro) with the following command `compile_obs_table`.
+"Observed" means the instrument was taking data during the flare with the flare in its field of view. It does not mean the data contains a usable signal. The website's "About the data" page explains the sources and limits.
+
+## Try it
+
+Needs Python 3.11 or later.
+
+```bash
+pip install -e .[dev]
+solar-flare-finder flares --start 2013-11-01 --end 2013-12-01    # all flares, HEK positions for one month
+solar-flare-finder backfill --start 2013-11-01 --end 2013-12-01  # what each instrument observed that month
+uvicorn solar_flare_finder.web.app:app                           # http://localhost:8000
+```
+
+The database is `data/flares.db`, or wherever `SFF_DATABASE` points. Run the tests with `pytest`.
+
+## Host it
+
+On a server with Docker, with your domain name pointing at it:
+
+```bash
+export SITE_DOMAIN=flares.example.org
+docker compose -f docker/docker-compose.yml up -d --build
+```
+
+This runs the website with HTTPS and the daily update. Then load the history once:
+
+```bash
+docker compose -f docker/docker-compose.yml run -d daily flares
+docker compose -f docker/docker-compose.yml run -d daily backfill --instrument IRIS   # wait for flares first, then repeat for each instrument
+```
+
+`backfill` only fills in what is missing, so it is safe to stop and run again. Fermi and RHESSI are the slowest, because they need one file for every day.
+
+The daily job also writes `flares.db.backup` next to the database. **Copy it to another machine**, because it does not protect you if the server is lost. Point an uptime monitor at `/health`, which fails if the flare list is two days out of date.
+
+### Without Docker
+
+`deploy/` has the settings for running it directly on Debian 13, for example in Proxmox containers behind Caddy and a Cloudflare Tunnel. As root:
+
+```bash
+apt install -y curl git python3-venv
+useradd --system flares
+mkdir -p /opt/solar-flare-finder/data && cd /opt/solar-flare-finder
+chown flares data                                                # put an existing flares.db here, if you have one
+git clone https://github.com/james-kc/solar_flare_finder repo
+cp repo/deploy/*.service repo/deploy/*.timer /etc/systemd/system/  # set Caddy's address in solar-flare-finder@.service
+systemctl daemon-reload
+bash repo/deploy/update.sh
+systemctl enable --now solar-flare-finder@web solar-flare-finder@daily solar-flare-finder-update.timer
+```
+
+It then looks at `main` every five minutes, and installs a new version once its tests have passed on GitHub. If the site does not work afterwards, it goes back to the previous version and waits for a newer one. See what it did with `journalctl -u solar-flare-finder-update`. It does not change the files in `/etc/systemd/system`, or add columns to the database: a version that needs a new column is undone until you add it.
+
+### Limits and updates
+
+Each visitor can start 60 new light curve downloads an hour, counted by address, and all visitors together 300. If you use your own proxy instead of the Docker setup, start uvicorn with `--host 127.0.0.1` and have the proxy set `X-Forwarded-For`, replacing any value the visitor sent. If the proxy is not on the same machine, also set `FORWARDED_ALLOW_IPS` to its address. Otherwise all visitors share one limit.
+
+`docker/requirements.txt` fixes the package versions. To get security updates, change the versions there, run the tests and rebuild.
+
+## Add an instrument
+
+1. Write a class in `solar_flare_finder/instruments/` with a `spec` and a `windows(start, end)` method that says when the instrument was taking data and where it pointed. `iris.py` is a short example.
+2. Add it to the list in `solar_flare_finder/instruments/__init__.py`.
+3. Add a test with a small sample of its data to `tests/test_instruments.py`.
+4. Run `solar-flare-finder backfill --instrument NAME`.
+
+The matching, database, website, API and CSV need no changes.
+
+## Release a citable version
+
+Run `solar-flare-finder export solar_flares.csv` and upload the file to [Zenodo](https://zenodo.org), which gives it a DOI.
+
+## The original catalogue
+
+[instr_observed_flare_list.csv](instr_observed_flare_list.csv) was made by the original IDL code, on the [idl-codebase](https://github.com/james-kc/solar_flare_finder/tree/idl-codebase) branch, for 2010-04-13 to 2019-05-30. Known problems:
+
+- 2,074 flares have the position (0, 0), which means unknown. Ignore their EIS, XRT, SOT and IRIS columns.
+- SOT is undercounted, most of all after its filtergrams ended in February 2016, because spectropolarimeter scans were given no width and so could not match.
+- 255 or -1 means that the flare times were in the wrong order.
+- A few EIS fractions are above 1, and some fractions are not numbers.
+
+`python dev/compare_catalogue.py 2013-11-01 2013-12-01` compares it with the new database.
 
 ## MSci Thesis
 [Statistics of Multi-Instrument Observations of Solar Flares](https://github.com/james-kc/solar_flare_finder/blob/main/Statistics%20of%20Multi-Instrument%20Observations%20of%20Solar%20Flares%20-%20James%20Kavanagh-Cranston.pdf)
-
-## Ongoing Python Conversion Work
-Work being completed in the conversion of this project to python can be found in the [python-conversion](https://github.com/james-kc/solar_flare_finder/tree/python-conversion) branch of this repository.

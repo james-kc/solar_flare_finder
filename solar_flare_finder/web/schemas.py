@@ -1,0 +1,77 @@
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ObservationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    instrument: str
+    status: str = Field(description="observed, not_observed, unknown or not_operational")
+    observed_rise: bool | None
+    observed_fall: bool | None
+    frac_obs: float | None = Field(description="0 to 1. Null for XRT and SOT, and when unknown")
+    frac_obs_rise: float | None
+    frac_obs_fall: float | None
+    flare_flag: bool | None = Field(description="RHESSI only: in the RHESSI flare list")
+
+
+class FlareOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    flare_start: datetime
+    flare_peak: datetime
+    flare_end: datetime | None
+    goes_class: str = Field(validation_alias="class_")
+    peak_flux: float = Field(description="W/m2")
+    noaa_ar: int | None
+    hpc_x: float | None = Field(description="Helioprojective arcsec")
+    hpc_y: float | None
+    position_source: str | None = Field(description="HEK, SWPC or XRS, most accurate first")
+    provisional: bool
+    observations: list[ObservationOut]
+
+
+class WindowOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    instrument: str
+    start: datetime
+    end: datetime
+
+
+class FlareDetail(FlareOut):
+    windows: list[WindowOut]
+
+
+class CurveOut(BaseModel):
+    name: str
+    unit: str
+    problem: str | None = Field(description="Why there is no data, or null")
+    seconds: list[float] = Field(description="Seconds after start")
+    values: list[float | None] = Field(description="Averages. Null marks a gap")
+
+
+class LightCurvesOut(BaseModel):
+    flare_id: int
+    start: datetime
+    end: datetime
+    series: list[CurveOut]
+
+
+class FlarePage(BaseModel):
+    total: int
+    page: int
+    size: int
+    flares: list[FlareOut]
+
+
+class InstrumentOut(BaseModel):
+    code: str
+    operational_start: datetime
+    operational_end: datetime | None
+    needs_pointing: bool
+    snapshots: bool
+    last_success: datetime | None
+    error: str | None

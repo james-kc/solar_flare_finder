@@ -1,0 +1,41 @@
+# Solar Flare Finder
+
+A website, JSON API and CSV that show which instruments observed each solar flare since 1995. README.md covers setup, hosting and adding an instrument. docs/architecture.rst covers the layers. docs/roadmap.md lists what is left to do.
+
+## Commands
+
+```bash
+.venv/bin/pytest -q                                              # needs Chrome but no network, a few seconds
+.venv/bin/ruff check . && .venv/bin/ruff format --check solar_flare_finder tests
+.venv/bin/uvicorn solar_flare_finder.web.app:app --port 8000     # restart after Python changes
+```
+
+CSS and JavaScript changes only need a page reload.
+
+## Rules
+
+- Instrument adapters only report when and where an instrument was looking. All matching and fractions live in `core/matching.py`.
+- All times are naive UTC datetimes.
+- An unknown position is NULL, never (0, 0). Keep "unknown", "not observed", "not operational" and "not checked yet" distinct.
+- Raise `NoData` when an archive has not published something, so that it becomes "unknown" and not "not observed".
+- Pages are server-rendered and must work without JavaScript, apart from the graph. No JavaScript framework.
+- Tests use small samples in `tests/samples/`. Not `tests/data/`: `.gitignore` hides every `data/` folder.
+
+## Look
+
+Chosen by the owner from mock-ups, so do not restyle without asking. Indigo on cool greys with a little gold. Warm colours mean flare class, teal means coverage, shown as shaded cells with the number. Light and dark are equally important. Design for computers first, then check at phone width (390 px) that nothing overflows.
+
+On the flare page, the graph and the "Who was observing" rows share one time axis. Their side margins come from `--left` and `--right` in `style.css`, and `light_curves.js` moves both when zooming.
+
+## Traps
+
+- **Load HEK positions before a backfill.** A changed position or time deletes that flare's results for every instrument (`forget_observations`).
+- **New database columns:** `create_all` adds tables but not columns. Existing databases need an `ALTER TABLE` by hand. Back up first.
+- **GOES files** count time from 1970 or from 2000-01-01 12:00, depending on the product. Read the `units` attribute. Variable and flag names differ too.
+- **GOES before March 2001** only has one-minute data in the archive we use.
+- **NOAA's peak time** can be the first of two peaks, minutes from the real maximum. Match other catalogues by start to end, not by peak.
+- **RHESSI daily files:** counts are compressed to one byte, the flare flag is always empty (use the separate flare list), and jumps in the rate can be attenuators moving.
+- **EVE `.fit.gz` files** must be decompressed before `fits.open` gets them as bytes.
+- **Hinode `.geny` files** are IDL save files, so use `scipy.io.readsav`, which needs a real file name. SOT/SP rows there have zero width, so SP comes from HCR.
+- **The original thesis catalogue** has known errors, listed in the README. Aim to explain differences from it, not for a perfect match.
+- **Touch:** redrawing the graph removes the element under the finger, so everything inside the SVG has `pointer-events: none`.

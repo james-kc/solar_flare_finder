@@ -1,2 +1,91 @@
-/venv
-/downloaded_files
+############################
+# Python
+############################
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+
+.env
+.venv/
+venv/
+ENV/
+env/
+
+pip-wheel-metadata/
+*.egg-info/
+.eggs/
+build/
+dist/
+
+############################
+# Testing / Coverage
+############################
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+
+############################
+# Jupyter / IPython
+############################
+.ipynb_checkpoints/
+
+# Optional: ignore local exploratory notebooks
+# dev/notebooks/*.ipynb
+
+############################
+# Sphinx documentation
+############################
+docs/_build/
+docs/api/_autosummary/
+
+############################
+# IDEs / Editors
+############################
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+############################
+# OS-specific
+############################
+.DS_Store
+Thumbs.db
+
+############################
+# Docker
+############################
+*.log
+docker/*.env
+
+############################
+# Data files
+############################
+data/
+cache/
+*.csv
+*.parquet
+*.h5
+*.fits
+
+# Allow small example datasets
+!notebooks/data/
+!notebooks/data/*.csv
+
+############################
+# Web server artifacts
+############################
+*.sqlite
+*.db
+
+############################
+# Temporary files
+############################
+tmp/
+*.tmp
+DELETEME*
