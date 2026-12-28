@@ -41,3 +41,17 @@ On the flare page, the graph and the "Who was observing" rows share one time axi
 - **Hinode `.geny` files** are IDL save files, so use `scipy.io.readsav`, which needs a real file name. SOT/SP rows there have zero width, so SP comes from HCR.
 - **The original thesis catalogue** has known errors, listed in the README. Aim to explain differences from it, not for a perfect match.
 - **Touch:** redrawing the graph removes the element under the finger, so everything inside the SVG has `pointer-events: none`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues on `james-kc/solar_flare_finder`, which is public. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root, created when first needed. See `docs/agents/domain.md`.
