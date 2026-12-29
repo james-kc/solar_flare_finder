@@ -64,7 +64,9 @@ def joined(spans: list) -> list:
 
 def store(session, flare: Flare, code: str, result: InstrumentObservation) -> None:
     for table in (Observation, ObservationWindow):
-        session.execute(delete(table).where(table.flare_id == flare.id, table.instrument == code))
+        old = delete(table).where(table.flare_id == flare.id, table.instrument == code)
+        # Otherwise each delete looks through every loaded flare, which takes hours in a backfill.
+        session.execute(old, execution_options={"synchronize_session": False})
     fields = {k: getattr(result, k) for k in RESULT_FIELDS}
     session.add(Observation(flare_id=flare.id, instrument=code, **fields))
     for start, end in joined(result.spans):
