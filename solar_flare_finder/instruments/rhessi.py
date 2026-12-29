@@ -20,7 +20,7 @@ EPOCH = datetime(1979, 1, 1)
 
 class RHESSI(Instrument):
     spec = InstrumentSpec(
-        "RHESSI", datetime(2002, 2, 12), datetime(2018, 8, 16), has_flare_flag=True
+        "RHESSI", "RHESSI", datetime(2002, 2, 12), datetime(2018, 8, 16), has_flare_flag=True
     )
 
     def windows(self, start, end):

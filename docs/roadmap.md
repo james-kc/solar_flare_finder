@@ -1,20 +1,22 @@
 # Roadmap
 
-Last reviewed 2026-12-27.
+Last reviewed 2026-12-29.
 
 ## Load the full history
 
 Instrument results cover only November 2013 and late September 2026 onwards. AIA, HMI and ESP have none until they are backfilled or, for the last 90 days, until the next daily update. Other flares say "not checked yet".
 
-1. Wait for LMSAL to reply (emailed hek_support@lmsal.com on 2026-12-27) that they accept the number of requests. Their services supply the HEK positions and the EIS, IRIS and SOT/SP records.
+EIT does not need LMSAL, so load it first: `solar-flare-finder backfill --instrument EIT`. For the rest:
+
+1. Email hek_support@lmsal.com to ask LMSAL whether they accept the number of requests, and wait for their reply. The first email, on 2026-12-27, could not be delivered. Their services supply the HEK positions and the EIS, IRIS and SOT/SP records.
 2. Run `solar-flare-finder flares` to load HEK positions for every year. **Do this before step 3**, because a new position deletes that flare's results.
-3. Run `solar-flare-finder backfill --instrument NAME` for each instrument. It can be stopped and restarted.
+3. Run `solar-flare-finder backfill --instrument NAME` for each instrument, **including EIT again**, because step 2 deletes its results for every flare whose position changed. It can be stopped and restarted.
 
 Rough estimate: 30 hours or more, and about 110 GB of downloads, mostly for Fermi and ESP. Files are not kept.
 
 ## Put it online
 
-- Choose a server and a domain name, then follow "Host it" in the README. The Docker setup and `deploy/` have been tested, but not with a real domain and certificate, or with a full daily update.
+- Choose a public server and a domain name, then follow "Host it" in the README. `deploy/` already runs the site on a private server. Neither it nor the Docker setup has been tested with a real domain and certificate, or checked after a full daily update.
 - Copy the nightly backup to another machine.
 - Point an uptime monitor at `/health`.
 

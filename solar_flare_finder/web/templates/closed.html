@@ -1,0 +1,12 @@
+{% set all = state.values() | list -%}
+<td class="closed">
+{%- if all | unique | list == ["not operating"] %}<span class="hidden">not operating</span>
+{%- else %}
+{%- set tally = all.count("observed") ~ " of " ~ all | length -%}
+<span class="hidden">{{ tally }}: {{ state.items() | map("join", " ") | join(", ") }}</span>
+<span class="tally{{ '' if "observed" in all else ' none' }}" aria-hidden="true">{{ tally }}<span class="bars">
+{%- for code, s in state.items() -%}
+{%- if s == "observed" %}<i class="yes" style="--shade:{{ shade(found[code].frac_obs) }}%"></i>
+{%- else %}<i>{{ {"not observed": "–", "unknown": "?", "not checked yet": "…", "not operating": ""}[s] }}</i>
+{%- endif %}{% endfor %}</span></span>
+{%- endif %}</td>

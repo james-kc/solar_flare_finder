@@ -88,6 +88,8 @@ class Observation(Base):
     frac_obs_rise = Column(Float, nullable=True)
     frac_obs_fall = Column(Float, nullable=True)
     flare_flag = Column(Boolean, nullable=True)
+    # NULL for scans, for instruments that do not take separate images, and in older results
+    images = Column(Integer, nullable=True)
 
     flare = relationship("Flare", back_populates="observations")
 

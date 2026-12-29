@@ -10,7 +10,10 @@ STATUSES = (OBSERVED, NOT_OBSERVED, UNKNOWN, NOT_OPERATIONAL)
 
 @dataclass(frozen=True)
 class Window:
-    """A period when an instrument was taking data, and where it was pointing."""
+    """A period when an instrument was taking data, and where it was pointing.
+
+    Without a pointing, it saw the full Sun.
+    """
 
     start: datetime
     end: datetime
@@ -19,6 +22,12 @@ class Window:
     xfov: float | None = None
     yfov: float | None = None
     flare_flag: bool = False
+    image: bool = False
+    """One separate image, so that it is counted. A scan is not one."""
+
+    @property
+    def full_sun(self) -> bool:
+        return self.xcen is None
 
     def contains(self, x: float, y: float) -> bool:
         return abs(x - self.xcen) <= self.xfov / 2 and abs(y - self.ycen) <= self.yfov / 2
@@ -39,5 +48,7 @@ class InstrumentObservation:
     frac_obs_rise: float | None = None
     frac_obs_fall: float | None = None
     flare_flag: bool | None = None
+    images: int | None = None
+    """How many separate images were taken, or None if there were none to count."""
     spans: list = field(default_factory=list)
     """[start, end] periods within the flare that were observed."""

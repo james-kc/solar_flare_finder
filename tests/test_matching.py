@@ -6,9 +6,9 @@ from solar_flare_finder.core import InstrumentSpec, SolarFlare, Window
 from solar_flare_finder.core.matching import match
 
 T = datetime(2013, 11, 9, 23, 50)  # the test flare crosses midnight
-FULL_SUN = InstrumentSpec("A", datetime(2010, 1, 1), datetime(2020, 1, 1), has_flare_flag=True)
-POINTED = InstrumentSpec("B", datetime(2010, 1, 1), None, needs_pointing=True)
-CAMERA = InstrumentSpec("C", datetime(2010, 1, 1), None, needs_pointing=True, snapshots=True)
+FULL_SUN = InstrumentSpec("A", "M", datetime(2010, 1, 1), datetime(2020, 1, 1), has_flare_flag=True)
+POINTED = InstrumentSpec("B", "M", datetime(2010, 1, 1), None, needs_pointing=True)
+CAMERA = InstrumentSpec("C", "M", datetime(2010, 1, 1), None, needs_pointing=True, snapshots=True)
 
 
 def at(minutes):
@@ -66,6 +66,19 @@ def test_missing_position_is_unknown_only_if_the_instrument_was_observing():
     assert match(lost, FULL_SUN, [Window(at(0), at(30))]).status == "observed"
 
 
+def test_full_sun_images_count_without_a_position():
+    def full(minutes):
+        return Window(at(minutes), at(minutes + 0.01), image=True)
+
+    lost = flare(loc_x=None, loc_y=None)
+    away = aimed(5, 6, x=500)
+    assert match(flare(), CAMERA, [full(5), away]).images == 1
+    r = match(lost, CAMERA, [full(5), full(20), away])
+    assert (r.status, r.images, r.observed_rise, r.observed_fall) == ("observed", 2, True, True)
+    assert match(lost, CAMERA, [full(-5), away]).status == "unknown"
+    assert match(lost, CAMERA, [full(-5)]).status == "not_observed"
+
+
 def test_snapshots_have_no_fraction():
     r = match(flare(), CAMERA, [Window(at(5), at(5.001), 50, -200, 100, 100)])
     assert (r.status, r.observed_rise, r.observed_fall, r.frac_obs) == (
@@ -74,6 +87,20 @@ def test_snapshots_have_no_fraction():
         False,
         None,
     )
+
+
+def test_images_of_the_flare_are_counted():
+    def image(minutes, x=50):
+        return Window(at(minutes), at(minutes + 0.01), x, -200, 100, 100, image=True)
+
+    scan = aimed(0, 30)
+    # Two images at the same time still count as two. One is too early and one points elsewhere.
+    images = [image(-5), image(5), image(5), image(20), image(20, x=500)]
+    assert match(flare(), CAMERA, images).images == 3
+    assert match(flare(), CAMERA, [scan, *images]).images == 3
+    only_scan = match(flare(), CAMERA, [scan])
+    assert (only_scan.status, only_scan.images) == ("observed", None)
+    assert match(flare(), CAMERA, []).images is None
 
 
 def test_not_operational():

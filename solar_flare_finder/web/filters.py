@@ -42,6 +42,7 @@ OBSERVATION_COLUMNS = (
     "frac_obs_fall",
     "observed_rise",
     "observed_fall",
+    "images",
 )
 
 
@@ -75,7 +76,7 @@ class Search(BaseModel):
         ge=0,
         le=100,
         description="Least percentage of the flare that each chosen instrument covered. "
-        "Ignored for XRT and SOT, which take separate images.",
+        "Ignored for XRT, SOT and EIT, which take separate images.",
     )
 
     sort: Annotated[str | None, Blank] = Field(

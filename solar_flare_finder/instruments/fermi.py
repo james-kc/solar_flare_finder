@@ -20,7 +20,7 @@ IN_SAA = 2
 class FERMI(Instrument):
     """GBM sees the whole sky except the part behind the Earth."""
 
-    spec = InstrumentSpec("FERMI", datetime(2008, 6, 11), None)
+    spec = InstrumentSpec("FERMI", "Fermi", datetime(2008, 6, 11), None)
 
     def windows(self, start, end):
         return [w for day in days(start, end) for w in _day(day)]

@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from solar_flare_finder.instruments.base import NoData
 from solar_flare_finder.pipeline import light_curves
@@ -115,6 +116,210 @@ def test_pages_keep_the_search(monkeypatch):
     assert "min_class=C1&amp;observed_by=IRIS&page=1#results" in page
     assert 'aria-current="page">2</a>' in page and ">Next<" not in page
     assert "Go to page" not in page  # only for long lists
+
+
+@pytest.fixture
+def sdo():
+    """Flare 1 with a different result for each of SDO's instruments but ESP, which has none."""
+    results = (("AIA", "observed", 0.9), ("HMI", "not_observed", 0), ("MEGSB", "unknown", None))
+    with sessions() as session:
+        flare = session.get(Flare, 1)
+        added = [
+            Observation(flare_id=1, instrument=code, status=status, frac_obs=fraction)
+            for code, status, fraction in (*results, ("MEGSA", "observed", 1))
+        ]
+        flare.observations += added
+        session.commit()
+        yield
+        for observation in added:
+            session.delete(observation)
+        session.commit()
+
+
+def headings(page):
+    """The text of each column heading, without the arrows and the hidden words."""
+    head = re.search("<thead>.*</thead>", page, re.S)[0]
+    head = re.sub(r"<span.*?</span>", "", head)
+    return [re.sub("<.*?>", "", h).strip() for h in re.findall("<th .*?</th>", head, re.S)]
+
+
+def test_closed_missions_count_their_instruments(sdo):
+    page = client.get("/").text
+    assert headings(page) == [
+        "Peak (UTC)",
+        "Class",
+        "RHESSI",
+        "FERMI",
+        "SDO",
+        "Hinode",
+        "IRIS",
+        "EIT",
+    ]
+    assert (
+        "2 of 5: AIA observed, HMI not observed, MEGSA observed, MEGSB unknown, "
+        "ESP not checked yet</span>" in page
+    )
+    assert "1 of 3: EIS not checked yet, XRT observed, SOT not checked yet</span>" in page
+
+
+def test_stored_not_operational_is_kept_when_the_dates_change(sdo):
+    with sessions() as session:
+        session.scalars(
+            select(Observation).filter_by(flare_id=1, instrument="MEGSB")
+        ).one().status = "not_operational"
+        session.commit()
+    assert "MEGSB not operating" in client.get("/").text
+    assert client.get("/?open=SDO").text.count('<td class="off">') == 1
+
+
+def test_stopped_instruments_still_count():
+    with sessions() as session:
+        peak = datetime(2016, 1, 5)
+        times = peak - timedelta(minutes=5), peak, peak + timedelta(minutes=5)
+        session.add(Flare(**flare_row(4, *times, "C1.0", 1e-6)))
+        session.flush()
+        session.add(Observation(flare_id=4, instrument="AIA", status="observed", frac_obs=1))
+        session.commit()
+    try:
+        page = client.get("/?start=2016-01-01").text
+        assert "1 of 5: AIA observed, HMI not checked yet, MEGSA not operating," in page
+        opened = client.get("/?start=2016-01-01&open=SDO").text
+        assert "MEGSA" in headings(opened)
+        # A phone names it too, rather than leaving it out.
+        assert '<span class="short">MEGSA</span><span class="hidden">not operating' in page
+    finally:
+        with sessions() as session:
+            session.delete(session.get(Flare, 4))
+            session.commit()
+
+
+@pytest.mark.parametrize(
+    ("year", "missions"),
+    [
+        (1995, []),
+        (1999, ["EIT"]),
+        (2005, ["RHESSI", "EIT"]),
+        (2009, ["RHESSI", "FERMI", "Hinode", "EIT"]),
+        (2012, ["RHESSI", "FERMI", "SDO", "Hinode", "EIT"]),
+        (2020, ["FERMI", "SDO", "Hinode", "IRIS", "EIT"]),
+    ],
+)
+def test_missions_are_hidden_by_operating_dates(year, missions):
+    with sessions() as session:  # with no results loaded
+        session.add(Flare(**flare_row(5, *[datetime(year, 6, 1)] * 2, None, "C1.0", 1e-6)))
+        session.commit()
+    try:
+        page = client.get(f"/?start={year}-06-01&end={year}-06-01").text
+        assert headings(page)[2:] == missions
+        assert ("No instrument listed here was operating" in page) == (not missions)
+        assert ("not checked yet</td>" in page) == bool(missions)
+    finally:
+        with sessions() as session:
+            session.delete(session.get(Flare, 5))
+            session.commit()
+
+
+def test_missions_open_together_and_stay_open(monkeypatch):
+    monkeypatch.setattr(app_module, "PAGE_SIZE", 1)
+    page = client.get("/?min_class=C1&open=SDO&open=Hinode&open=Nonsense&page=2").text
+    sdo, hinode = ["AIA", "HMI", "MEGSA", "MEGSB", "ESP"], ["EIS", "XRT", "SOT"]
+    assert headings(page)[2:] == ["RHESSI", "FERMI", "SDO", "Hinode", "IRIS", "EIT", *sdo, *hinode]
+    both = "min_class=C1&amp;open=SDO&amp;open=Hinode"
+    assert f"/?{both}&page=1#results" in page  # another page
+    assert f"/?{both}&amp;sort=-AIA#results" in page  # an instrument's heading sorts by it
+    assert "/?min_class=M1&amp;open=SDO&amp;open=Hinode" in page  # another class
+    form = page[page.index("<form") : page.index("</form>")]
+    assert re.findall('type="hidden" name="open" value="(.*?)"', form) == ["SDO", "Hinode"]
+    # Closing one leaves the other open, on the same page.
+    assert "/?min_class=C1&amp;open=Hinode&amp;page=2#results" in page
+
+
+def test_filtering_by_an_instrument_opens_its_mission():
+    page = client.get("/?observed_by=XRT").text
+    assert headings(page)[-3:] == ["EIS", "XRT", "SOT"] and "AIA" not in headings(page)
+    assert "open=Hinode" not in page  # so it closes again without the filter
+
+
+def test_number_of_images():
+    with sessions() as session:  # flare 2 keeps its result from before images were counted
+        xrt = select(Observation).filter_by(flare_id=1, instrument="XRT")
+        session.scalars(xrt).one().images = 214
+        session.commit()
+    try:
+        page = client.get("/?open=Hinode").text
+        assert '>214<span class="hidden"> images</span></span>' in page
+        assert page.count('style="--shade:30%">yes</span>') == 1
+        page = client.get("/flares/1").text
+        assert '<span class="amount">214<span class="hidden"> images</span></span>' in page
+        assert '<td>214<span class="hidden"> images</span></td>' in page
+        page = client.get("/flares/2").text
+        assert '<span class="amount">yes</span>' in page and "<td>yes</td>" in page
+        observations = client.get("/api/flares/1").json()["observations"]
+        images = {o["instrument"]: o["images"] for o in observations}
+        assert images["XRT"] == 214 and images["IRIS"] is None
+        header, *rows = client.get("/flares.csv?sort=class").text.splitlines()
+        column = header.split(",").index("XRT_images")
+        assert [r.split(",")[column] for r in rows] == ["214", ""]
+    finally:
+        with sessions() as session:
+            session.scalars(xrt).one().images = None
+            session.commit()
+
+
+def image_times(*periods, instrument="XRT"):
+    """What flare 1's page says when these are the periods with images, in minutes from the peak."""
+    times = [[PEAK + timedelta(minutes=m) for m in period] for period in periods]
+    with sessions() as session:
+        added = [
+            ObservationWindow(flare_id=1, instrument=instrument, start=start, end=end)
+            for start, end in times
+        ]
+        session.add_all(added)
+        session.commit()
+        try:
+            page = client.get("/flares/1").text
+        finally:
+            for window in added:
+                session.delete(window)
+            session.commit()
+    found = re.search(rf"<dt>{instrument}</dt>\s*<dd>(.*?)</dd>", page, re.DOTALL)
+    return " ".join(re.sub("<(?!/?strong)[^>]*>", "", found[1]).split()) if found else None
+
+
+@pytest.mark.parametrize(
+    "periods, text",
+    [
+        # Stored in any order. One image lasts a moment, so it has one time and not a range.
+        (
+            [(5, 8), (-10, -9.99), (-6, -3)],
+            "06:22, <strong>06:26 to 06:29 (closest to the peak, 3 minutes before)</strong>, "
+            "06:37 to 06:40",
+        ),
+        ([(1.5, 1.51)], "<strong>06:33 (closest to the peak, 1 minute after)</strong>"),
+        (
+            [(0.5, 0.51)],
+            "<strong>06:32 (closest to the peak, less than a minute after)</strong>",
+        ),
+        ([(-12, -9), (-2, 4)], "06:20 to 06:23, <strong>06:30 to 06:36 (covers the peak)</strong>"),
+        # Another day than the peak's needs its date.
+        (
+            [(-400, -390)],
+            "<strong>2013-11-08 23:52 to 00:02 (closest to the peak, 390 minutes before)</strong>",
+        ),
+        (
+            [(-500, -499.99), (-450, -440), (0, 1050)],
+            "2013-11-08 22:12, 2013-11-08 23:02 to 23:12, "
+            "<strong>06:32 to 2013-11-10 00:02 (covers the peak)</strong>",
+        ),
+    ],
+)
+def test_image_times(periods, text):
+    assert image_times(*periods) == text
+
+
+def test_image_times_are_only_for_separate_images():
+    assert image_times((-2, 4), instrument="IRIS") is None
+    assert "When images were taken" not in client.get("/flares/1").text  # none are stored
 
 
 def test_blank_form_shows_everything():

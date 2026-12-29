@@ -10,14 +10,14 @@ LAST_FILTERGRAM = datetime(2016, 2, 27)
 
 
 class EIS(Instrument):
-    spec = InstrumentSpec("EIS", LAUNCH, None, needs_pointing=True)
+    spec = InstrumentSpec("EIS", "Hinode", LAUNCH, None, needs_pointing=True)
 
     def windows(self, start, end):
         return hcr_windows("EIS", start, end)
 
 
 class XRT(Instrument):
-    spec = InstrumentSpec("XRT", LAUNCH, None, needs_pointing=True, snapshots=True)
+    spec = InstrumentSpec("XRT", "Hinode", LAUNCH, None, needs_pointing=True, snapshots=True)
 
     def windows(self, start, end):
         return hinode_windows("xrt", start, end)
@@ -26,7 +26,7 @@ class XRT(Instrument):
 class SOT(Instrument):
     """Filtergrams, which ended in February 2016, and spectropolarimeter scans."""
 
-    spec = InstrumentSpec("SOT", LAUNCH, None, needs_pointing=True, snapshots=True)
+    spec = InstrumentSpec("SOT", "Hinode", LAUNCH, None, needs_pointing=True, snapshots=True)
 
     def windows(self, start, end):
         out = hcr_windows("SOTSP", start, end)

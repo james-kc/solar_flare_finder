@@ -2,7 +2,9 @@
 
 Find solar flares that several instruments observed at the same time. The project has a searchable website, a JSON API and a CSV download, covers 1995 to now and updates itself daily.
 
-Instruments: RHESSI, Fermi/GBM, SDO/AIA, HMI and EVE (MEGS-A, MEGS-B and ESP), Hinode/EIS, XRT and SOT, and IRIS.
+Instruments: RHESSI, Fermi/GBM, SDO/AIA, HMI and EVE (MEGS-A, MEGS-B and ESP), Hinode/EIS, XRT and SOT, IRIS, and SOHO/EIT.
+
+EIT comes from the [monthly image lists](https://sohoftp.nascom.nasa.gov/sdb/soho/eit/lz_genxcat/) on NASA's SOHO server, which run from January 1996 to 18 July 2006, and then from the [EIT catalogue](https://sohoftp.nascom.nasa.gov/sdb/soho/eit/lz_catalog.cat) on the same server. The catalogue also has the position of partial images. It is a 70 MB download each day that an update or backfill needs it. Flares after its last image are "unknown" until NASA adds to it. The times when SOHO flew upside down come from its [roll table](https://soho.nascom.nasa.gov/data/ancillary/attitude/roll/nominal_roll_attitude.dat).
 
 "Observed" means the instrument was taking data during the flare with the flare in its field of view. It does not mean the data contains a usable signal. The website's "About the data" page explains the sources and limits.
 
@@ -55,7 +57,30 @@ bash repo/deploy/update.sh
 systemctl enable --now solar-flare-finder@web solar-flare-finder@daily solar-flare-finder-update.timer
 ```
 
-It then looks at `main` every five minutes, and installs a new version once its tests have passed on GitHub. If the site does not work afterwards, it goes back to the previous version and waits for a newer one. See what it did with `journalctl -u solar-flare-finder-update`. It does not change the files in `/etc/systemd/system`, or add columns to the database: a version that needs a new column is undone until you add it.
+It then looks at `main` every five minutes, and installs a new version once its tests have passed on GitHub. If the site does not work afterwards, it goes back to the previous version and waits for a newer one. See what it did with `journalctl -u solar-flare-finder-update`. It does not change the files in `/etc/systemd/system`, or add columns to the database: a version that needs a new column is undone until you [add it](#add-a-new-column-to-an-existing-database).
+
+### Add a new column to an existing database
+
+A new version can need a column that an existing database does not have. Add it before you install that version, or the website will not work. The old version ignores it.
+
+| Needed for | Table | Column |
+| --- | --- | --- |
+| Number of images | `instrument_observations` | `images INTEGER` |
+
+Back up the database first. This does both, and stops if the backup fails or already exists:
+
+```bash
+python3 - data/flares.db <<'END'
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1], timeout=60)
+db.execute("VACUUM INTO ?", (sys.argv[1] + ".before-images",))
+db.execute("ALTER TABLE instrument_observations ADD COLUMN images INTEGER")
+END
+```
+
+With Docker, start it with `docker compose -f docker/docker-compose.yml run --rm -T --entrypoint python daily - data/flares.db <<'END'` instead. Without Docker on a server, run it as the user that owns the database.
+
+Results stored before this show "yes" instead of a number until they are worked out again.
 
 ### Limits and updates
 
@@ -65,12 +90,12 @@ Each visitor can start 60 new light curve downloads an hour, counted by address,
 
 ## Add an instrument
 
-1. Write a class in `solar_flare_finder/instruments/` with a `spec` and a `windows(start, end)` method that says when the instrument was taking data and where it pointed. `iris.py` is a short example.
+1. Write a class in `solar_flare_finder/instruments/` with a `spec`, which names its mission, and a `windows(start, end)` method that says when the instrument was taking data and where it pointed. `iris.py` is a short example. Mark each separate image with `image=True`, so that it is counted.
 2. Add it to the list in `solar_flare_finder/instruments/__init__.py`.
 3. Add a test with a small sample of its data to `tests/test_instruments.py`.
 4. Run `solar-flare-finder backfill --instrument NAME`.
 
-The matching, database, website, API and CSV need no changes.
+The matching, database, website, API and CSV need no other changes, apart from the text: describe the source on the About page, and if it takes separate images, add it wherever "XRT, SOT and EIT" are named.
 
 ## Release a citable version
 

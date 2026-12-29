@@ -106,10 +106,95 @@ def test_filters_stay_in_place_when_the_results_change(page):
     assert page.evaluate("scrollY") == 300 and chip.bounding_box()["y"] == before
 
 
-def test_no_instrument_is_cut_off(page):
-    page.goto("/")
+@pytest.mark.parametrize("query", ["", "open=SDO", "open=SDO&open=Hinode"])
+def test_no_instrument_is_cut_off(page, query):
+    page.goto(f"/?{query}")
     # Either side of the widths where the layout changes in style.css, and a phone.
     for width in (1440, 1190, 1180, 870, 860, 390):
         page.set_viewport_size({"width": width, "height": 900})
         hidden = page.locator(".sheet").evaluate("e => e.scrollWidth - e.clientWidth")
         assert hidden == 0, f"{hidden} px cut off at {width} px"
+
+
+def test_missions_open_without_javascript(site):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chrome")
+        page = browser.new_page(base_url=site, java_script_enabled=False)
+        page.set_default_timeout(5000)
+        page.goto("/")
+        aia = page.locator("tbody td", has_text="AIA").first
+        expect(aia).to_be_hidden()
+        page.get_by_role("link", name="SDO (show its instruments)").click()
+        page.get_by_role("link", name="Hinode (show its instruments)").click()
+        for name in ("AIA", "XRT"):
+            expect(page.get_by_role("columnheader", name=name)).to_be_visible()
+        page.get_by_role("link", name="SDO (hide its instruments)").click()
+        expect(page.get_by_role("columnheader", name="AIA")).to_have_count(0)
+        expect(page.get_by_role("columnheader", name="XRT")).to_be_visible()
+        # A phone still lists every instrument, and not the count.
+        page.set_viewport_size({"width": 390, "height": 900})
+        expect(page.locator("tbody .folded .short", has_text="AIA")).to_be_visible()
+        expect(page.locator("td.closed")).to_be_hidden()
+        browser.close()
+
+
+def test_image_times_fit_a_phone_without_javascript(site):
+    with sessions() as session:  # far more separate periods than any flare has so far
+        times = [PEAK + timedelta(minutes=3 * n) for n in range(-200, 200)]
+        added = [
+            ObservationWindow(flare_id=ID, instrument="XRT", start=t, end=t + timedelta(minutes=1))
+            for t in times
+        ]
+        session.add_all(added)
+        session.commit()
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(channel="chrome")
+                page = browser.new_page(base_url=site, java_script_enabled=False)
+                page.set_viewport_size({"width": 390, "height": 900})
+                page.goto(f"/flares/{ID}")
+                expect(page.get_by_text("(covers the peak)")).to_be_visible()
+                box = page.locator(".images").evaluate("e => [e.scrollWidth, e.clientWidth]")
+                assert box[0] == box[1]
+                assert page.evaluate("document.documentElement.scrollWidth") == 390
+                browser.close()
+        finally:
+            for window in added:
+                session.delete(window)
+            session.commit()
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_phone_cards_group_instruments_by_mission(page, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.set_viewport_size({"width": 390, "height": 900})
+    page.goto("/?start=2013-11-09&end=2013-11-09")
+    card = page.locator("tbody tr", has=page.locator(f'a[href="/flares/{ID}"]'))
+    names = card.locator(".mission")
+    expect(names).to_have_text(["RHESSI", "Fermi", "SDO", "Hinode", "IRIS", "SOHO"])
+    # What is beside each name, from left to right.
+    rows = card.evaluate("""card => {
+      const cells = [...card.querySelectorAll("td:not(.class)")].filter(e => e.offsetWidth);
+      return cells.filter(e => e.matches(".mission")).map(name => {
+        const bottom = Math.round(name.getBoundingClientRect().bottom);
+        return cells
+          .filter(e => e !== name && Math.abs(e.getBoundingClientRect().bottom - bottom) < 3)
+          .map(e => e.querySelector(".short")?.textContent ?? "");
+      });
+    }""")
+    sdo, hinode = ["AIA", "HMI", "MEGSA", "MEGSB", "ESP"], ["EIS", "XRT", "SOT"]
+    assert rows == [[""], [""], sdo, hinode, [""], ["EIT"]]
+    assert page.evaluate("document.documentElement.scrollWidth") == 390
+    page.set_viewport_size({"width": 1440, "height": 900})
+    expect(names.first).to_be_hidden()
+
+
+def test_sort_list_is_only_for_phones(page):
+    page.goto("/?sort=-class")
+    page.locator(".toggle").evaluate("e => e.click()")  # open the filters at every width
+    for width, shown in ((1440, False), (870, False), (390, True)):
+        page.set_viewport_size({"width": width, "height": 900})
+        expect(page.locator(".sort-by")).to_be_visible(visible=shown)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.locator('.chip:has([value="IRIS"])').click()
+    page.wait_for_url("**observed_by=IRIS**sort=-class**")  # hidden, but still keeps the order

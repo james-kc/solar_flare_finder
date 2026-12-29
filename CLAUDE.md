@@ -39,6 +39,7 @@ On the flare page, the graph and the "Who was observing" rows share one time axi
 - **JSOC:** AIA and HMI use different `QUALITY` bits. HMI's `T_REC` is TAI, 34 to 37 seconds ahead of UTC.
 - **EVE `.fit.gz` files** must be decompressed before `fits.open` gets them as bytes.
 - **Hinode `.geny` files** are IDL save files, so use `scipy.io.readsav`, which needs a real file name. SOT/SP rows there have zero width, so SP comes from HCR.
+- **EIT lists** have no position for partial images (`CRPIX` is 0 or 1), so the corners come from `lz_catalog.cat`. They are detector pixels, so turn them by 180° when SOHO was upside down. The last list ends on 2006-07-18, and later images come from the catalogue. Its times are uncorrected, so the last listed image is 47 seconds later there: do not count it twice.
 - **The original thesis catalogue** has known errors, listed in the README. Aim to explain differences from it, not for a perfect match.
 - **Touch:** redrawing the graph removes the element under the finger, so everything inside the SVG has `pointer-events: none`.
 

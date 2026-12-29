@@ -1,0 +1,20 @@
+# Solar Flare Finder
+
+Which instruments were looking at each solar flare, and for how much of it.
+
+## Language
+
+**Observed**:
+The instrument took data at some time between the flare's start and end, with the flare in its view. A single image is enough. It does not mean the data contains a usable signal.
+_Avoid_: Detected, seen
+
+**Snapshot instrument**:
+An instrument that takes separate images, so the share of the flare it covered is not meaningful.
+_Avoid_: Imager (AIA is an imager, but is treated as continuous)
+
+**Viewpoint**:
+The place an instrument sees the Sun from. Most are near Earth; an instrument elsewhere can only observe flares on the side of the Sun facing it.
+
+**Mission**:
+A spacecraft and all the instruments listed here that it carries, whether or not each is still operating. Its instruments are shown or hidden together: hidden only when none of them was operating for any flare in view.
+_Avoid_: Satellite, group

@@ -1,13 +1,16 @@
+{# On a phone, the mission's name is already beside an instrument that shares it. #}
+{% set label %}{% if code | upper != m.name | upper %}<span class="short">{{ code }}</span>{% endif %}{% endset -%}
 {% set o = found.get(code) -%}
-{% if o and o.status == "not_operational" -%}
-<td class="off"><span class="hidden">not operating</span></td>
+{% if state[code] == "not operating" -%}
+<td class="off{{ "" if m.open else " folded" }}">{{ label }}<span class="hidden">not operating</span></td>
 {%- else -%}
-<td><span class="short">{{ code }}</span>
-{%- if o and o.status == "observed" %}
+<td{% if not m.open %} class="folded"{% endif %}>{{ label }}
+{%- if state[code] == "observed" %}
 {%- set f = o.frac_obs %}
-{%- set shade = 30 if f is none else 12 if f < 0.2 else 24 if f < 0.4 else 38 if f < 0.6 else 52 if f < 0.8 else 88 if f < 0.95 else 100 -%}
-<span class="v yes{{ ' deep' if shade > 60 }}" style="--shade:{{ shade }}%">{{ "yes" if f is none else "<1%" if f < 0.01 else "{:.0f}%".format(100 * f) }}</span>
-{%- elif o and o.status == "not_observed" %}<span class="v" title="Not observed">–</span>
-{%- else %}<span class="v unknown" title="{{ 'Unknown' if o else 'Not checked yet' }}">?</span>
+{%- set tone = shade(f) | int -%}
+<span class="v yes{{ ' deep' if tone > 60 }}" style="--shade:{{ tone }}%">{{ image_count(o) if f is none else "<1%" if f < 0.01 else "{:.0f}%".format(100 * f) }}</span>
+{%- elif state[code] == "not observed" %}<span class="v" title="Not observed">–</span>
+{%- elif state[code] == "unknown" %}<span class="v unknown" title="Unknown">?</span>
+{%- else %}<span class="v unknown" title="Not checked yet">…</span>
 {%- endif %}</td>
 {%- endif %}

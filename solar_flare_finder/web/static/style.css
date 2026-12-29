@@ -63,7 +63,7 @@ fieldset { border: 0; padding: 0; margin: 0; display: grid; grid-template-column
 .chip { position: relative; display: grid; place-items: center; height: 2.35rem; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
 .chip:hover { border-color: var(--accent); } .chip:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .chip input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.filters .note { margin: -.75rem 0 0; } .filters .sort-by, .toggle { display: none; }
+.filters .note { margin: -.75rem 0 0; } .filters label.sort-by, .toggle { display: none; }
 .actions { display: flex; gap: 1rem; align-items: center; }
 .actions button, .pages button { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 6px; padding: 0 1.1rem; min-height: 2.35rem; cursor: pointer; font-weight: 500; }
 @media (min-width: 74.01rem) { .js .actions button { display: none; } }
@@ -77,8 +77,9 @@ th, td { text-align: left; padding: .5rem .75rem; border-bottom: 1px solid var(-
 thead th { font-size: .85rem; font-weight: 500; color: var(--muted); } tbody th { font-weight: 400; } tbody tr:last-child > * { border-bottom: 0; }
 .scroll { overflow-x: auto; }
 .flares { width: 100%; } .flares th, .flares td { padding: 0 .35rem; height: 3.25rem; }
-.flares thead th { position: sticky; top: 0; z-index: 2; height: 2.5rem; background: var(--card); box-shadow: 0 1px var(--line); border: 0; }
-.flares th:first-child { padding-left: 1rem; } .flares td:last-child { padding-right: .75rem; } .flares thead th:nth-child(n + 3) { width: 6.1%; text-align: center; }
+.flares thead { position: sticky; top: 0; z-index: 2; } .flares thead th { height: 2.5rem; background: var(--card); box-shadow: 0 1px var(--line); border: 0; }
+.flares th:first-child { padding-left: 1rem; } .flares td:last-child { padding-right: .75rem; } .flares thead :is(.result, .closed, .opened) { text-align: center; } .flares thead .result { width: 6.1%; } .flares thead .closed { width: 7.5rem; }
+.flares thead :is(.opened, .inside) { height: 1.6rem; background: var(--tint); } .flares thead .opened { box-shadow: none; }
 .sort { color: inherit; text-decoration: none; padding: .4rem 0; } .sort:hover { text-decoration: underline; } .sort span:not(:empty) { margin-left: .25rem; }
 [aria-sort] .sort { color: var(--accent); }
 .flares tbody tr { position: relative; } .flares tbody tr:hover { background: var(--tint); }
@@ -87,7 +88,11 @@ thead th { font-size: .85rem; font-weight: 500; color: var(--muted); } tbody th 
 .badge { display: inline-block; min-width: 3.4rem; text-align: center; padding: .1rem .4rem; border-radius: 5px; font: 500 .9rem/1.5 var(--digits); background: light-dark(#e3e7ef, #2b3449); }
 .badge.C { background: #fbd75b; color: #2a2000; } .badge.M { background: #f58a2c; color: #2b1200; } .badge.X { background: #c3202f; color: #fff; }
 .v { display: grid; place-items: center; height: 1.7rem; border-radius: 4px; font: .85rem var(--digits); color: var(--muted); }
-.v.yes { background: color-mix(in oklab, var(--coverage) var(--shade), var(--card)); color: var(--text); } .v.deep { color: var(--on-accent); }
+.v.yes, .bars .yes { background: color-mix(in oklab, var(--coverage) var(--shade), var(--card)); color: var(--text); } .v.deep { color: var(--on-accent); }
+/* A closed mission has a bar for each instrument that observed the flare, and the usual symbol for the others. */
+.tally { display: grid; justify-items: center; gap: .15rem; font: .85rem/1.2 var(--digits); } .tally.none { color: var(--muted); }
+.bars { display: flex; align-items: center; gap: 2px; width: 100%; max-width: 6rem; height: .9rem; }
+.bars i { flex: 1; font: .75rem/.9rem var(--digits); text-align: center; color: var(--muted); } .bars .yes { height: .5rem; border-radius: 2px; }
 .v.unknown, .unchecked { color: var(--faint); } .short { display: none; }
 .key { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.25rem; } .key .v { display: inline-grid; width: 3.2rem; }
 
@@ -140,6 +145,8 @@ thead th { font-size: .85rem; font-weight: 500; color: var(--muted); } tbody th 
 .status { position: absolute; z-index: 1; left: var(--left); padding-right: .5rem; background: var(--card); color: var(--muted); line-height: 1.7rem; }
 /* The gaps between the dashes are the card's colour, so the lines also show on top of the bars. */
 .over .mark { min-width: 1px; background: repeating-linear-gradient(var(--muted) 0 3px, var(--card) 3px 7px); } .over .cross { width: 1px; background: var(--text); }
+.images { display: grid; gap: .4rem; margin-bottom: .75rem; } .images div { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: baseline; }
+.images dd { font-size: .95rem; } .images strong { font-weight: 500; background: var(--tint); border-radius: 4px; } .images span { white-space: nowrap; }
 summary { cursor: pointer; color: var(--accent); }
 
 @media (max-width: 74rem) {
@@ -149,14 +156,17 @@ summary { cursor: pointer; color: var(--accent); }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filters > :not(label), .filters .sort-by { grid-column: 1 / -1; } fieldset { grid-template-columns: repeat(4, 1fr); }
   .filters input, .filters select, .chip, .actions button { height: 2.75rem !important; } .segments a, .filters .segments label { padding: .6rem 0; } .filters label.tick { min-height: 2.75rem; margin: 0; }
 }
+@media (min-width: 54.01rem) { .flares :is(.folded, .mission) { display: none; } }
 /* On a phone each flare is a card, and the column headings are replaced by the Sort by list. */
 @media (max-width: 54rem) {
   .wrap { padding: 0 1rem; } header nav { gap: .9rem; } h1, .hero h1 { font-size: 1.6rem; }
   .hero { padding-top: 1.5rem; } .hero dl { gap: .75rem 1.5rem; } .hero dd { font-size: 1.1rem; }
-  .filters .sort-by { display: grid; }
+  .filters label.sort-by { display: grid; }
   .sheet { background: none; border: 0; border-radius: 0; overflow: visible; } .flares, .flares tbody { display: block; } .flares thead { display: none; }
-  .flares tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-bottom: .6rem; }
-  .flares tbody :is(th, td) { height: auto; border: 0; padding: 0 !important; } .flares tbody th { grid-column: span 3; } .flares .class { text-align: right; } .flares .unchecked { grid-column: 1 / -1; } .flares .off { display: none; }
+  .flares tbody tr { display: grid; grid-template-columns: 3.9rem repeat(5, minmax(0, 1fr)); gap: .45rem .3rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-bottom: .6rem; }
+  .flares tbody :is(th, td) { height: auto; border: 0; padding: 0 !important; } .flares tbody th { grid-column: span 4; } .flares .class { grid-column: span 2; text-align: right; } .flares .unchecked { grid-column: 1 / -1; } .flares td.closed, .counts { display: none; }
+  /* Each mission is a row: its name, then up to five instruments. */
+  .mission { grid-column: 1; align-self: end; font-size: .87rem; font-weight: 500; line-height: 1.7rem; }
   .short { display: block; font-size: .72rem; line-height: 1.3; color: var(--muted); }
   /* One row with the place between the buttons, and the page box only below the results. */
   .pages nav { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); width: 100%; } .pages nav a { padding: .6rem .8rem; }

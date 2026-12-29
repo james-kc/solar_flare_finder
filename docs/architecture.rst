@@ -58,7 +58,7 @@ observe solar flares.
 
 Each instrument module is responsible for:
 
-- Stating when the instrument was operational
+- Naming its mission, and stating when the instrument was operational
 - Querying mission-specific data (e.g. via SunPy)
 - Reporting when it was observing and where it pointed
 

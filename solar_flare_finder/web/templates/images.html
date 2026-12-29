@@ -1,0 +1,2 @@
+{# How many images were taken, or "yes" for scans and results from before they were counted. #}
+{%- macro image_count(o) %}{% if o.images %}{{ o.images }}<span class="hidden"> image{{ "" if o.images == 1 else "s" }}</span>{% else %}yes{% endif %}{% endmacro %}

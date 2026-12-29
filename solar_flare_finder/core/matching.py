@@ -20,7 +20,7 @@ MINUTE = timedelta(minutes=1)
 def match(flare: SolarFlare, spec: InstrumentSpec, windows: list[Window]) -> InstrumentObservation:
     start, peak, end = flare.start, flare.peak, flare.end
 
-    if peak < spec.operational_start or (spec.operational_end and peak > spec.operational_end):
+    if not spec.operating(peak):
         return InstrumentObservation(NOT_OPERATIONAL)
     if end is None:
         return InstrumentObservation(UNKNOWN)
@@ -36,8 +36,11 @@ def match(flare: SolarFlare, spec: InstrumentSpec, windows: list[Window]) -> Ins
     windows = [w for w in windows if w.start < end and w.end > start]
     if spec.needs_pointing and windows:
         if flare.loc_x is None or flare.loc_y is None:
-            return InstrumentObservation(UNKNOWN)
-        windows = [w for w in windows if w.contains(flare.loc_x, flare.loc_y)]
+            windows = [w for w in windows if w.full_sun]
+            if not windows:
+                return InstrumentObservation(UNKNOWN)
+        else:
+            windows = [w for w in windows if w.full_sun or w.contains(flare.loc_x, flare.loc_y)]
 
     merged = merge_intervals([[w.start, w.end] for w in windows])
     spans = [list(s) for s in interval_intersection(merged, [[start, end]])]
@@ -47,6 +50,7 @@ def match(flare: SolarFlare, spec: InstrumentSpec, windows: list[Window]) -> Ins
         observed_rise=any(a < peak for a, _ in spans),
         observed_fall=any(b > peak for _, b in spans),
         spans=spans,
+        images=sum(w.image for w in windows) or None,
     )
     if not spec.snapshots:
         result.frac_obs = fraction_covered(spans, start, end)

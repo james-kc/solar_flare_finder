@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from starlette.datastructures import MutableHeaders
 
 from solar_flare_finder.core.utils import now
-from solar_flare_finder.instruments import INSTRUMENTS
+from solar_flare_finder.instruments import INSTRUMENTS, MISSIONS
 from solar_flare_finder.pipeline import light_curves
 from solar_flare_finder.storage.db import open_database
 from solar_flare_finder.storage.models import Flare, UpdateRun
@@ -92,6 +92,22 @@ templates.env.globals["instruments"] = INSTRUMENTS
 templates.env.globals["static"] = lambda name: (
     f"/static/{name}?v={(HERE / 'static' / name).stat().st_mtime_ns}"
 )
+
+
+def states(flare: Flare, codes: list[str]) -> dict[str, str]:
+    """What to say about each instrument. Operating dates count even without a result."""
+    found = flare.results
+    return {
+        code: "not operating"
+        if not INSTRUMENTS[code].spec.operating(flare.flare_peak)
+        else found[code].status.replace("_", " ").replace("operational", "operating")
+        if code in found
+        else "not checked yet"
+        for code in codes
+    }
+
+
+templates.env.globals["states"] = states
 sessions = open_database()
 
 
@@ -114,6 +130,21 @@ def get_flare(session: Session, flare_id: int) -> Flare:
 
 def seconds(time: datetime) -> float:
     return time.replace(tzinfo=UTC).timestamp()
+
+
+def closest_to_peak(periods: list, peak: datetime) -> tuple:
+    """The period closest to the flare's peak, and how to describe it."""
+    closest = min(periods, key=lambda p: max(p.start - peak, peak - p.end, timedelta(0)))
+    if closest.start <= peak <= closest.end:
+        return closest, "covers the peak"
+    after = closest.start > peak
+    # Between the times as the page shows them, which are without seconds.
+    time, peak = (
+        t.replace(second=0, microsecond=0) for t in (closest.start if after else closest.end, peak)
+    )
+    minutes = abs(time - peak) // timedelta(minutes=1)
+    gap = f"{minutes} minute{'' if minutes == 1 else 's'}" if minutes else "less than a minute"
+    return closest, f"closest to the peak, {gap} {'after' if after else 'before'}"
 
 
 def runs(session: Session) -> dict[str, UpdateRun]:
@@ -174,6 +205,9 @@ def search_page(request: Request, session: Db, page: PageNumber = 1):
         ]
     if search:
         values["observed_by"] = search.observed_by  # without repeats
+    # Only how the table looks, so it is not part of the search.
+    asked = request.query_params.getlist("open")
+    values["open"] = [name for name in MISSIONS if name in asked]
     total = count(session, search) if search else 0
     pages = max(1, -(-total // PAGE_SIZE))
     page = min(page, pages)
@@ -191,12 +225,32 @@ def search_page(request: Request, session: Db, page: PageNumber = 1):
         for name, value in (("All", ""), ("C+", "C1"), ("M+", "M1"), ("X", "X1"))
     ]
     newest = session.scalar(select(func.max(Flare.flare_peak)))
-    columns = []
+    flares = find(session, search, page, PAGE_SIZE) if search else []
+    headings = {}
     for key in ("peak", "class", *INSTRUMENTS):
         # The first click puts the highest or latest first, and the next one reverses it.
         link = urlencode(kept | {"sort": key if sort == f"-{key}" else f"-{key}"}, doseq=True)
         direction = {f"-{key}": "descending", key: "ascending"}.get(sort)
-        columns.append((names.get(key, key), link, direction))
+        headings[key] = (names.get(key, key), link, direction)
+    missions = []
+    for name, codes in MISSIONS.items():
+        specs = [INSTRUMENTS[code].spec for code in codes]
+        if not any(spec.operating(flare.flare_peak) for flare in flares for spec in specs):
+            continue
+        others = [n for n in values["open"] if n != name]
+        toggled = others if name in values["open"] else [*others, name]
+        # Without empty lists, which would leave a stray "open=" behind.
+        link = {k: v for k, v in (kept | {"open": toggled, "page": page}).items() if v}
+        filtered = any(code in values["observed_by"] for code in codes)
+        missions.append(
+            {
+                "name": name,
+                "codes": codes,
+                "open": len(codes) == 1 or filtered or name in values["open"],
+                "filtered": filtered,  # so it cannot be closed
+                "link": urlencode(link, doseq=True),
+            }
+        )
     return templates.TemplateResponse(
         request,
         "search.html",
@@ -205,12 +259,15 @@ def search_page(request: Request, session: Db, page: PageNumber = 1):
             "errors": errors,
             "total": total,
             "unplaced": count_unplaced(session, search) if search else 0,
-            "flares": find(session, search, page, PAGE_SIZE) if search else [],
+            "flares": flares,
             "page": page,
             "pages": pages,
             "query": urlencode(kept, doseq=True),
             "hidden": parse_qsl(urlencode(kept, doseq=True)),
-            "columns": columns,
+            "headings": headings,
+            "missions": missions,
+            "opened": [m for m in missions if m["open"] and len(m["codes"]) > 1],
+            "width": sum(len(m["codes"]) if m["open"] else 1 for m in missions),
             "classes": classes,
             "sort": sort,
             "all_flares": session.scalar(select(func.count()).select_from(Flare)),
@@ -239,6 +296,11 @@ def flare_page(request: Request, session: Db, flare_id: int):
     bars = {code: [] for code in INSTRUMENTS}
     for w in flare.windows:
         bars[w.instrument].append(place(w.start, w.end))
+    images = {}
+    for code, instrument in INSTRUMENTS.items():
+        periods = sorted((w for w in flare.windows if w.instrument == code), key=lambda w: w.start)
+        if instrument.spec.snapshots and periods:
+            images[code] = (periods, *closest_to_peak(periods, flare.flare_peak))
     times = (flare.flare_start, flare.flare_peak, flare.flare_end)
     try:
         came_from = urlsplit(request.headers.get("referer", ""))
@@ -251,6 +313,7 @@ def flare_page(request: Request, session: Db, flare_id: int):
             "flare": flare,
             "results": flare.results,
             "bars": bars,
+            "images": images,
             "whole": place(flare.flare_start, flare.flare_end or flare.flare_peak),
             "marks": [place(t) for t in times if t],
             "search": came_from.query if came_from.path == "/" else "",

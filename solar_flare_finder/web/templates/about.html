@@ -28,7 +28,7 @@
   {% set run = runs.get(source) %}{% set i = instruments.get(source) %}
   <tr><th scope="row">{{ {"FLARES": "Flare list", "POSITIONS": "HEK positions"}.get(source, source) }}</th>
     <td>{% if i %}{{ i.spec.operational_start.strftime("%Y-%m") }} to {{ i.spec.operational_end.strftime("%Y-%m") if i.spec.operational_end else "now" }}{% endif %}</td>
-    <td>{% if i %}{{ "part of the Sun" if i.spec.needs_pointing else "the full Sun" }}{% endif %}</td>
+    <td>{% if i %}{{ "usually the full Sun" if source == "EIT" else "part of the Sun" if i.spec.needs_pointing else "the full Sun" }}{% endif %}</td>
     <td>{{ run.last_success.strftime("%Y-%m-%d %H:%M") if run and run.last_success else "never" }}</td>
     <td>{{ "latest update failed" if run and run.error else "" }}</td></tr>
   {% endfor %}
@@ -36,6 +36,7 @@
 </table>
 </div>
 <p>EIS, IRIS and SOT spectropolarimeter records come from the Heliophysics Coverage Registry, XRT images and SOT filtergrams (until February 2016) from the Hinode image catalogues, RHESSI from its observing summaries and flare list, Fermi from the GBM position history, MEGS-B from its published exposure hours, and ESP, which is EVE's photometer, from its daily files. AIA and HMI come from the image lists at Stanford's JSOC: AIA from one 193 Å image a minute, and HMI from its 45-second magnetograms. Their gaps in Earth's shadow and during calibrations are counted.</p>
+<p>EIT comes from NASA's monthly image lists until 18 July 2006, and from its EIT catalogue after that. The catalogue's times are not corrected: they are usually one or two minutes late and occasionally up to eight, so an image near the start or end of a flare can be counted wrongly. Flares after the catalogue's last image are unknown until NASA updates it. Most of EIT's images show the full Sun, so they count even when the flare has no position. A partial image counts only if the flare was inside it, using the corners in the catalogue, turned round for the months when SOHO flew upside down. If a flare has no position and only partial images, the result is unknown. Dark and calibration images are left out.</p>
 <h2>Light curves</h2>
 <p>These are downloaded when someone first opens a flare. GOES comes from NOAA's science-quality files for the satellite that NOAA used for the flare, every 1 to 3 seconds, or every minute before March 2001. RHESSI is the 25–50 keV rate from its observing summaries, which are stored in coarse steps of 3 to 6% and can jump when its attenuators move. EVE is from the ESP photometer: its 1–70 Å and 260 Å channels.</p>
 <p>Flagged measurements are left out, as are RHESSI's times in Earth's shadow and the South Atlantic Anomaly. Measurements are averaged to about 1,000 points per curve, and EVE 260 Å over at least 5 seconds. Use the original files for analysis.</p>

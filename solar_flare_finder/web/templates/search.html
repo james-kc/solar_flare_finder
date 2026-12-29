@@ -1,5 +1,11 @@
 {% extends "base.html" %}
+{% from "images.html" import image_count %}
 {% block main %}
+{% macro shade(f) %}{{ 30 if f is none else 12 if f < 0.2 else 24 if f < 0.4 else 38 if f < 0.6 else 52 if f < 0.8 else 88 if f < 0.95 else 100 }}{% endmacro %}
+{% macro heading(key, rows=1, kind="") %}
+{% set label, link, direction = headings[key] %}
+<th scope="col"{% if kind %} class="{{ kind }}"{% endif %}{% if rows > 1 %} rowspan="{{ rows }}"{% endif %}{% if direction %} aria-sort="{{ direction }}"{% endif %}><a class="sort" href="/?{{ link }}#results">{{ label }}<span aria-hidden="true">{{ {"descending": "↓", "ascending": "↑"}.get(direction, "") }}</span></a></th>
+{% endmacro %}
 {% macro page_links(label) %}
 {% if pages > 1 %}
 <div class="pages">
@@ -36,6 +42,7 @@
 {% set used = [values.start or values.end, values.min_class, values.position, values.exclude_approximate, values.min_coverage] | select | list | length + values.observed_by | length %}
 <button type="button" class="toggle" aria-controls="filters" aria-expanded="{{ 'true' if errors else 'false' }}">Filters{% if used %} ({{ used }}){% endif %}</button>
 <form method="get" action="/" class="filters{{ ' open' if errors }}" id="filters">
+  {% for name in values.open %}<input type="hidden" name="open" value="{{ name }}">{% endfor %}
   <label>From <input type="date" name="start" value="{{ values.start or '' }}"></label>
   <label>To <input type="date" name="end" value="{{ values.end or '' }}"></label>
   <div class="group"><span id="class-label">Class</span>
@@ -60,7 +67,7 @@
   <label>Minimum coverage (%)
     <input type="number" name="min_coverage" min="0" max="100" placeholder="0" value="{{ values.min_coverage or '' }}"
            aria-describedby="coverage-note"></label>
-  <p class="note" id="coverage-note">For the instruments you pick, except XRT and SOT, which take separate images.</p>
+  <p class="note" id="coverage-note">For the instruments you pick, except XRT, SOT and EIT, which take separate images.</p>
   <label class="sort-by">Sort by
     <select name="sort">
       {% for key in ["peak", "class"] + (instruments | list) %}
@@ -82,29 +89,44 @@
 {% if unplaced %}<p class="note unplaced">{{ "{:,}".format(unplaced) }} more flare{{ " matches" if unplaced == 1 else "s match" }} your other filters but {{ "has" if unplaced == 1 else "have" }} no known position.</p>{% endif %}
 {% if flares %}
 {{ page_links("Pages") }}
+{% if not missions %}<p class="note">No instrument listed here was operating during these flares.</p>{% endif %}
+{% set rows = 2 if opened else 1 %}
 <div class="sheet">
 <table class="flares">
   <thead><tr>
-    {% for label, link, direction in columns %}
-    <th scope="col"{% if direction %} aria-sort="{{ direction }}"{% endif %}><a class="sort" href="/?{{ link }}#results">{{ label }}<span aria-hidden="true">{{ {"descending": "↓", "ascending": "↑"}.get(direction, "") }}</span></a></th>
+    {{ heading("peak", rows) }}{{ heading("class", rows) }}
+    {% for m in missions %}
+    {% if m.codes | length == 1 %}{{ heading(m.codes[0], rows, "result") }}
+    {% elif m.filtered %}<th scope="colgroup" class="opened" colspan="{{ m.codes | length }}">{{ m.name }}</th>
+    {% elif m.open %}<th scope="colgroup" class="opened" colspan="{{ m.codes | length }}"><a class="sort" href="/?{{ m.link }}#results">{{ m.name }} <span class="hidden">(hide its instruments)</span><span aria-hidden="true">−</span></a></th>
+    {% else %}<th scope="col" class="closed"{% if rows > 1 %} rowspan="{{ rows }}"{% endif %}><a class="sort" href="/?{{ m.link }}#results">{{ m.name }} <span class="hidden">(show its instruments)</span><span aria-hidden="true">+</span></a></th>{% endif %}
     {% endfor %}
-  </tr></thead>
+  </tr>
+  {% if opened %}<tr>{% for m in opened %}{% for code in m.codes %}{{ heading(code, 1, "result inside") }}{% endfor %}{% endfor %}</tr>{% endif %}
+  </thead>
   <tbody>
   {% for flare in flares %}
   {% set found = flare.results %}
   <tr>
     <th scope="row"><a href="/flares/{{ flare.id }}">{{ flare.flare_peak.strftime("%Y-%m-%d %H:%M") }}</a></th>
     <td class="class"><span class="badge {{ flare.class_letter }}">{{ flare.class_ }}</span></td>
-    {% if found %}{% for code in instruments %}{% include "result.html" %}{% endfor %}
-    {% else %}<td class="unchecked" colspan="{{ instruments | length }}">not checked yet</td>{% endif %}
+    {% if found %}{% for m in missions %}
+    {% set state = states(flare, m.codes) %}
+    {# A phone always shows the mission's name and instruments, and a computer shows the count when it is closed. #}
+    <td class="mission">{{ m.name }}</td>
+    {% for code in m.codes %}{% include "result.html" %}{% endfor %}
+    {% if not m.open %}{% include "closed.html" %}{% endif %}
+    {% endfor %}
+    {% elif missions %}<td class="unchecked" colspan="{{ width }}">not checked yet</td>{% endif %}
   </tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-<p class="note key">
+{% if missions %}<p class="note key">
   <span>{% for f, n in [(12, 15), (38, 50)] %}<span class="v yes" style="--shade:{{ f }}%">{{ n }}%</span> {% endfor %}<span class="v yes deep" style="--shade:100%">100%</span> share of the flare covered</span>
-  <span><b>yes</b> took images</span> <span><b>–</b> not observed</span> <span><b>?</b> unknown</span> <span>blank: not operating</span></p>
+  <span><b>12</b> images taken</span> <span><b>yes</b> observed, but no number of images</span> <span><b>–</b> not observed</span> <span><b>?</b> unknown</span> <span><b>…</b> not checked yet</span> <span>blank: not operating</span>
+  {% if missions | rejectattr("open") | list %}<span class="counts"><b>3 of 5</b> instruments observed it, with a bar or symbol for each</span>{% endif %}</p>{% endif %}
 {{ page_links("Pages, below the results") }}
 {% else %}<p>No flares match. Try fewer instruments, a lower class or a longer period.</p>{% endif %}
 {% endif %}
