@@ -105,6 +105,32 @@ def test_unknown_results_sort_last_both_ways():
     assert order("sort=FERMI") == order("sort=-FERMI") == [2, 1]
 
 
+def test_snapshot_instruments_sort_by_number_of_images():
+    results = (  # oldest first
+        (21, "observed", 12),
+        (22, "observed", 1),
+        (23, "observed", 1),
+        (24, "not_observed", None),
+        (25, "observed", None),
+        (26, "unknown", None),
+    )
+    with sessions() as session:
+        for id, status, images in results:
+            peak = PEAK + timedelta(days=id)
+            session.add(Flare(**flare_row(id, peak, peak, None, "C1.0", 1e-6)))
+            session.flush()
+            session.add(Observation(flare_id=id, instrument="EIT", status=status, images=images))
+        session.commit()
+    try:  # flares 1 and 2 are not checked yet
+        assert order("sort=-EIT") == [21, 23, 22, 25, 24, 26, 2, 1]
+        assert order("sort=EIT") == [24, 25, 23, 22, 21, 26, 2, 1]
+    finally:
+        with sessions() as session:
+            for id, *_ in results:
+                session.delete(session.get(Flare, id))
+            session.commit()
+
+
 def test_heading_reverses_and_keeps_the_search():
     page = client.get("/?min_class=C1&sort=-IRIS").text
     assert "min_class=C1&amp;sort=IRIS#results" in page and 'aria-sort="descending"' in page

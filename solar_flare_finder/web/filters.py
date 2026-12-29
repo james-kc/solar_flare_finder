@@ -82,7 +82,8 @@ class Search(BaseModel):
     sort: Annotated[str | None, Blank] = Field(
         None,
         description="peak, class or an instrument, with - in front for highest or latest first. "
-        "Instruments sort by coverage, with unknown and not operational always last.",
+        "Instruments sort by coverage, except XRT, SOT and EIT, which sort by number of images. "
+        "Unknown, not checked yet and not operational are always last.",
     )
 
     @field_validator("sort")
@@ -140,8 +141,12 @@ class Search(BaseModel):
                 Observation, and_(Observation.flare_id == Flare.id, Observation.instrument == name)
             )
             column = case(
-                # Instruments that take images have no fraction, so they count as full coverage.
-                (Observation.status == OBSERVED, func.coalesce(Observation.frac_obs, 1)),
+                # Snapshot instruments have no fraction, so they sort by number of images. Without
+                # a number, 0.5 puts them between not observed and one image.
+                (
+                    Observation.status == OBSERVED,
+                    func.coalesce(Observation.frac_obs, Observation.images, 0.5),
+                ),
                 (Observation.status == NOT_OBSERVED, 0),
             )
         else:
