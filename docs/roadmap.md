@@ -16,7 +16,7 @@ Rough estimate: 30 hours or more, and about 110 GB of downloads, mostly for Ferm
 
 ## Put it online
 
-- Choose a public server and a domain name, then follow "Host it" in the README. `deploy/` already runs the site on a private server. Neither it nor the Docker setup has been tested with a real domain and certificate, or checked after a full daily update.
+- Follow "Behind a Cloudflare Tunnel" in the README. It has not been tested with a real tunnel and domain yet.
 - Copy the nightly backup to another machine.
 - Point an uptime monitor at `/health`.
 

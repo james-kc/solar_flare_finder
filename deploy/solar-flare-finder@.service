@@ -12,7 +12,7 @@ Environment=PATH=/opt/solar-flare-finder/current/.venv/bin:/usr/bin:/bin
 Environment=HOME=/opt/solar-flare-finder/data
 Environment=SFF_DATABASE=/opt/solar-flare-finder/data/flares.db
 # Change this to the address of the Caddy container.
-Environment=FORWARDED_ALLOW_IPS=192.168.4.41
+Environment=FORWARDED_ALLOW_IPS=192.0.2.41
 ExecStart=/bin/sh current/docker/entrypoint.sh %i
 Restart=always
 RestartSec=10

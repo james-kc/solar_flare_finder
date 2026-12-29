@@ -1,0 +1,39 @@
+# Used by tunnel.yml.
+{
+	servers {
+		# cloudflared: the only one believed about who the visitor is.
+		trusted_proxies static 172.30.77.2
+		client_ip_headers Cf-Connecting-Ip
+	}
+}
+
+# The website.
+:80 {
+	encode zstd gzip
+	reverse_proxy web:8000 {
+		header_up X-Forwarded-For {client_ip}
+	}
+	log {
+		output file /logs/access.log {
+			roll_interval 24h
+			roll_keep 15
+			roll_keep_for 336h # the About page says how long
+		}
+		format json
+	}
+}
+
+# Statistics and alerts. The tunnel and the website cannot reach them.
+:8080 {
+	@containers remote_ip 172.30.77.0/24 172.30.78.0/24
+	abort @containers
+	root * /stats
+	header {
+		Cache-Control no-cache
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		# The page shows text that visitors sent, so it may not load or send anything.
+		Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	}
+	file_server
+}

@@ -1,0 +1,100 @@
+# Hosting behind a Cloudflare Tunnel, with private statistics and attack alerts.
+# Used on top of docker-compose.yml. See "Behind a Cloudflare Tunnel" in the README.
+
+# Limits what an attacker can do from inside a container, and what they can use up.
+x-limits: &limits
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 512m
+  pids_limit: 200
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
+
+services:
+  web:
+    <<: *limits
+    mem_limit: 1500m
+
+  daily:
+    <<: *limits
+    mem_limit: 1500m
+
+  caddy:
+    <<: *limits
+    cap_add: [NET_BIND_SERVICE]
+    command: !override caddy run --config /etc/caddy/Caddyfile
+    ports: !override ["80:80", "8080:8080"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - logs:/logs
+      - stats:/stats:ro
+    networks: [default, tunnel]
+
+  # Turns the web log into a statistics page every minute.
+  goaccess:
+    <<: *limits
+    image: allinurl/goaccess@sha256:217d346c49e17d9f62733cad799768e615aad72678e7153ea6a19c84d901df11 # 1.13.1
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        while true; do
+          [ -s /logs/access.log ] && goaccess /logs/access.log --log-format=CADDY \
+            --persist --restore --db-path=/db --keep-last=90 --anonymize-ip \
+            --no-progress -o /stats/index.html
+          sleep 60
+        done
+    init: true
+    network_mode: none
+    volumes:
+      - logs:/logs:ro
+      - stats:/stats
+      - goaccess_db:/db
+    restart: unless-stopped
+
+  # Looks for known attack patterns in the web log. It reports them and does not block anyone.
+  crowdsec:
+    <<: *limits
+    image: crowdsecurity/crowdsec@sha256:37c8e8120838a18e1e27e1cd175764018143121972f3934ae801129fcc3c3c42 # 1.8.3
+    environment:
+      COLLECTIONS: crowdsecurity/caddy
+      DISABLE_ONLINE_API: "true" # do not share visitors' addresses
+    volumes:
+      - ./crowdsec.yaml:/etc/crowdsec/acquis.yaml:ro
+      - logs:/logs:ro
+      - crowdsec_config:/etc/crowdsec
+      - crowdsec_data:/var/lib/crowdsec/data
+    networks: [crowdsec] # away from the website, which could otherwise reach its API
+    restart: unless-stopped
+
+  # Makes the site public, so it only starts with COMPOSE_PROFILES=public.
+  cloudflared:
+    <<: *limits
+    profiles: [public]
+    image: cloudflare/cloudflared@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4 # 2026.12.2
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    networks:
+      tunnel:
+        ipv4_address: 172.30.77.2 # the Caddyfile trusts this address
+    restart: unless-stopped
+
+networks:
+  crowdsec:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.78.0/24 # the Caddyfile keeps it away from the statistics
+  tunnel:
+    ipam:
+      config:
+        - subnet: 172.30.77.0/24
+          ip_range: 172.30.77.128/25 # the others get these, so that cloudflared's stays free
+
+volumes:
+  logs:
+  stats:
+  goaccess_db:
+  crowdsec_config:
+  crowdsec_data:

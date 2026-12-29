@@ -41,9 +41,40 @@ docker compose -f docker/docker-compose.yml run -d daily backfill --instrument I
 
 The daily job also writes `flares.db.backup` next to the database. **Copy it to another machine**, because it does not protect you if the server is lost. Point an uptime monitor at `/health`, which fails if the flare list is two days out of date.
 
+### Behind a Cloudflare Tunnel
+
+`docker/tunnel.yml` adds this to the setup above:
+
+- A Cloudflare Tunnel, so that the server needs no open ports. It replaces Caddy's own HTTPS.
+- A statistics page on port 8080, made by GoAccess from the web log. The tunnel cannot reach it. Use a firewall to choose who can.
+- CrowdSec, which looks for known attack patterns in the web log. It reports them and does not block anyone.
+
+Put this in `docker/.env`, then run `docker compose up -d --build` in `docker/`. The site is not public yet:
+
+```
+COMPOSE_FILE=docker-compose.yml:tunnel.yml
+SITE_DOMAIN=:80
+```
+
+To make it public, create a tunnel in Cloudflare, add these two lines and run `docker compose up -d` again. In the tunnel, send your domain to `http://caddy:80`, never to port 8080.
+
+```
+COMPOSE_PROFILES=public
+TUNNEL_TOKEN=the token from Cloudflare
+```
+
+Two cron jobs write `alerts.txt` and `vulnerabilities.txt` next to the statistics:
+
+```
+0 * * * * bash /path/to/solar_flare_finder/deploy/security_check.sh alerts
+30 3 * * 0 bash /path/to/solar_flare_finder/deploy/security_check.sh vulnerabilities
+```
+
+The exact versions of the added images are in `tunnel.yml` and `security_check.sh`. To update them, change them there.
+
 ### Without Docker
 
-`deploy/` has the settings for running it directly on Debian 13, for example in Proxmox containers behind Caddy and a Cloudflare Tunnel. As root:
+`deploy/` has the settings for running it directly on Debian 13, behind Caddy and a Cloudflare Tunnel on other machines. As root:
 
 ```bash
 apt install -y curl git python3-venv
