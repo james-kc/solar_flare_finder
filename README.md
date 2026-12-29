@@ -43,7 +43,7 @@ The daily job also writes `flares.db.backup` next to the database. **Copy it to 
 
 ### Without Docker
 
-`deploy/` has the settings for running it directly on Debian 13, for example in Proxmox containers behind Caddy and a Cloudflare Tunnel. As root:
+`deploy/` has the settings for running it directly on Debian 13, behind Caddy and a Cloudflare Tunnel on other machines. As root:
 
 ```bash
 apt install -y curl git python3-venv
