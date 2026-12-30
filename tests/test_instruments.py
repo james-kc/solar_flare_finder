@@ -1,5 +1,6 @@
 import gzip
 import io
+import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -49,6 +50,12 @@ def test_hcr():
     assert window.start == datetime(2013, 11, 9, 6, 18, 13)
     assert window.contains(50, -227) and not window.contains(200, -227)
     assert not window.image  # it lists scans, which are not counted
+
+
+def test_hcr_is_not_utf8(monkeypatch):
+    reply = json.dumps({"Events": [hcr_event(text="1330 Å")]}, ensure_ascii=False)
+    monkeypatch.setattr(sources, "fetch", lambda url: reply.encode("latin-1"))
+    assert len(sources.hcr_windows("EIS", datetime(2014, 2, 1), datetime(2014, 2, 2))) == 1
 
 
 def test_hcr_refuses_the_wrong_instrument():

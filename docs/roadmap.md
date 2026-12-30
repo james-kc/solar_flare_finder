@@ -1,18 +1,18 @@
 # Roadmap
 
-Last reviewed 2026-12-29.
+Last reviewed 2026-12-30.
 
-## Load the full history
+## Backfill
 
-Instrument results cover only November 2013 and late September 2026 onwards. AIA, HMI and ESP have none until they are backfilled or, for the last 90 days, until the next daily update. Other flares say "not checked yet".
+Instrument results cover only a few periods. Other flares say "not checked yet".
 
-EIT does not need LMSAL, so load it first: `solar-flare-finder backfill --instrument EIT`. For the rest:
+On the live server, once the version with the slow backfill is installed:
 
-1. Email hek_support@lmsal.com to ask LMSAL whether they accept the number of requests, and wait for their reply. The first email, on 2026-12-27, could not be delivered. Their services supply the HEK positions and the EIS, IRIS and SOT/SP records.
-2. Run `solar-flare-finder flares` to load HEK positions for every year. **Do this before step 3**, because a new position deletes that flare's results.
-3. Run `solar-flare-finder backfill --instrument NAME` for each instrument, **including EIT again**, because step 2 deletes its results for every flare whose position changed. It can be stopped and restarted.
+1. Copy `deploy/solar-flare-finder-backfill.service` to `/etc/systemd/system`.
+2. After a daily update has finished, run `systemctl enable --now solar-flare-finder-backfill`. It takes about 7 to 8 days and downloads about 120 GB, which is not kept. The README explains what it does.
+3. Point an uptime monitor at `/health/backfill` on the server's local address. If it fails, start the backfill again later to fill the gaps.
 
-Rough estimate: 30 hours or more, and about 110 GB of downloads, mostly for Fermi and ESP. Files are not kept.
+It does not wait for LMSAL, who supply the HEK positions and the EIS, IRIS and SOT/SP records. Still email hek_support@lmsal.com about it: the first email, on 2026-12-27, could not be delivered. If they object, stop the backfill.
 
 ## Put it online
 

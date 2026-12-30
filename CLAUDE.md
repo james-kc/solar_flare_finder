@@ -29,7 +29,9 @@ On the flare page, the graph and the "Who was observing" rows share one time axi
 
 ## Traps
 
-- **Load HEK positions before a backfill.** A changed position or time deletes that flare's results for every instrument (`forget_observations`).
+- **HEK positions come before results.** A changed position or time deletes that flare's results for every instrument (`forget_observations`). A full backfill loads each month's positions first, but `backfill --instrument NAME` uses the stored ones.
+- **Backfills are slow on purpose.** `sources.slowly()` makes them wait between requests to the same server. Do not bypass it or run several at once.
+- **HCR replies are ISO-8859-1**, not UTF-8.
 - **New database columns:** `create_all` adds tables but not columns. Existing databases need an `ALTER TABLE` by hand. Back up first.
 - **GOES files** count time from 1970 or from 2000-01-01 12:00, depending on the product. Read the `units` attribute. Variable and flag names differ too.
 - **GOES before March 2001** only has one-minute data in the archive we use.

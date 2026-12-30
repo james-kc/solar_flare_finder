@@ -62,6 +62,8 @@ health=$(status /health)
 use "$release"
 if works; then
     echo "Now running $new"
+    # Only if it is running. An older version can be deleted below while it is still in use.
+    systemctl try-restart solar-flare-finder-backfill || true
     for folder in releases/*; do
         [[ $folder == "$release" || $folder == "$old" ]] || rm -rf "$folder"
     done

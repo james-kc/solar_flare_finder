@@ -1,11 +1,11 @@
 """Work out which instruments observed each flare and store the results."""
 
 import logging
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from solar_flare_finder.core import SolarFlare
 from solar_flare_finder.core.matching import match
@@ -13,6 +13,7 @@ from solar_flare_finder.core.observation import UNKNOWN, InstrumentObservation
 from solar_flare_finder.core.utils import now
 from solar_flare_finder.instruments import INSTRUMENTS
 from solar_flare_finder.instruments.base import Instrument, NoData
+from solar_flare_finder.instruments.sources import Pace, ServerError, ServerStopped, slowly
 from solar_flare_finder.storage.models import Flare, Observation, ObservationWindow, UpdateRun
 
 from .build_flare_list import build_flare_list, update_positions
@@ -34,6 +35,10 @@ RESULT_FIELDS = (
 )
 
 
+class GiveUp(Exception):
+    """No more use trying this instrument in this run."""
+
+
 @contextmanager
 def recorded(sessions, source: str):
     """Record success or failure. One broken source must not stop the others."""
@@ -43,6 +48,10 @@ def recorded(sessions, source: str):
     except Exception as e:
         log.exception("%s failed", source)
         error = f"{type(e).__name__}: {e}"[:500]
+    record(sessions, source, error)
+
+
+def record(sessions, source: str, error: str | None) -> None:
     with sessions() as session:
         run = session.get(UpdateRun, source) or UpdateRun(source=source)
         run.last_attempt, run.error = now(), error
@@ -98,24 +107,31 @@ def observe(session, instrument: Instrument, flares: list[Flare]) -> None:
     session.commit()
 
 
+def flares_between(start: datetime, end: datetime):
+    return select(Flare).where(Flare.flare_peak.between(start, end)).order_by(Flare.flare_peak)
+
+
+def by_day(flares) -> dict:
+    out = defaultdict(list)
+    for flare in flares:
+        out[flare.flare_peak.date()].append(flare)
+    return out
+
+
 def update_instrument(
     sessions, instrument: Instrument, start: datetime, end: datetime, refresh: bool = False
 ) -> None:
     """Fill in missing results from start to end, or replace them all with refresh."""
     code = instrument.spec.code
     with sessions() as session:
-        query = select(Flare).where(Flare.flare_peak.between(start, end)).order_by(Flare.flare_peak)
+        query = flares_between(start, end)
         known = Observation.instrument == code
         if refresh and not instrument.recheck:
             known &= Observation.status != UNKNOWN
         if not refresh or not instrument.recheck:
             query = query.where(~Flare.observations.any(known))
-        by_day = defaultdict(list)
-        for flare in session.scalars(query):
-            by_day[flare.flare_peak.date()].append(flare)
-
         failures, in_a_row = [], 0
-        for day, flares in by_day.items():
+        for day, flares in by_day(session.scalars(query)).items():
             try:
                 observe(session, instrument, flares)
                 in_a_row = 0
@@ -130,11 +146,100 @@ def update_instrument(
             raise RuntimeError(f"{len(failures)} days failed, first {failures[0]}")
 
 
-def backfill(sessions, start: datetime, end: datetime, codes: list[str]) -> None:
-    """Fill in missing results. Safe to stop and run again."""
-    for code in codes:
-        with recorded(sessions, code):
-            update_instrument(sessions, INSTRUMENTS[code], start, end)
+def months(start: datetime, end: datetime):
+    """The first and last moment of each month from end back to start."""
+    while end >= start:
+        month = end.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        yield max(month, start), end
+        end = month - timedelta(microseconds=1)
+
+
+def finished(session, start: datetime, end: datetime, codes: list[str]) -> bool:
+    """Whether every flare already has a result for each of these instruments."""
+    during = Flare.flare_peak.between(start, end)
+    flares = select(func.count()).select_from(Flare).where(during)
+    results = select(func.count()).select_from(Observation).join(Flare)
+    done = session.scalar(results.where(during, Observation.instrument.in_(codes)))
+    return done == session.scalar(flares) * len(codes)
+
+
+def fill_in(
+    sessions, code: str, start: datetime, end: datetime, pace: Pace, unreadable: Counter
+) -> None:
+    """One instrument's missing results for a month. Raises GiveUp when it is no use going on."""
+    failures = []
+    with sessions() as session:
+        missing = ~Flare.observations.any(Observation.instrument == code)
+        flares = session.scalars(flares_between(start, end).where(missing))
+        for day, group in by_day(flares).items():
+            pace.answered.clear()
+            try:
+                observe(session, INSTRUMENTS[code], group)
+                pace.good_day()
+                unreadable[code] = 0
+            except ServerStopped as e:
+                raise GiveUp(e) from e
+            except Exception as e:
+                session.rollback()
+                log.warning("%s %s: %s", code, day, e)
+                failures.append(f"{day}: {e}")
+                if isinstance(e, ServerError):
+                    continue  # the pace counts these
+                unreadable[code] += 1
+                if unreadable[code] == MAX_FAILURES:
+                    raise GiveUp(f"{MAX_FAILURES} days in a row failed, last {day}: {e}") from e
+    if failures:
+        raise RuntimeError(f"{len(failures)} days failed, first {failures[0]}")
+
+
+def backfill(
+    sessions, start: datetime, end: datetime, instruments: list[str] | None = None
+) -> None:
+    """Fill in missing results, newest month first. Safe to stop and run again.
+
+    Without a list of instruments it fills in all of them, and loads each month's positions first.
+    """
+    codes = list(dict.fromkeys(instruments or INSTRUMENTS))
+    unreadable = Counter()
+    problems = {}  # the latest for each source, because every one leaves a gap
+
+    def problem(source: str, error: Exception) -> None:
+        problems[source] = str(error)
+        sources = defaultdict(list)
+        for name, reason in problems.items():
+            sources[reason].append(name)
+        # Recorded at once, because the run can go on for days.
+        summary = "; ".join(f"{', '.join(names)}: {why}" for why, names in sources.items())
+        record(sessions, "BACKFILL", summary)
+
+    record(sessions, "BACKFILL", None)
+    with slowly() as pace:
+        for first, last in months(start, end):
+            with sessions() as session:
+                if finished(session, first, last, codes):
+                    continue
+            log.info("%s", f"{first:%B %Y}")
+            if not instruments:
+                with recorded(sessions, "POSITIONS"), sessions() as session:
+                    try:
+                        update_positions(session, first, last)
+                    except Exception as e:
+                        problem("POSITIONS", e)
+                        raise
+                if "POSITIONS" in problems:
+                    log.error("Stopping, because results without positions may need redoing")
+                    return
+            for code in list(codes):
+                with recorded(sessions, code):
+                    try:
+                        fill_in(sessions, code, first, last, pace, unreadable)
+                    except Exception as e:
+                        problem(code, e)
+                        if isinstance(e, GiveUp):
+                            codes.remove(code)
+                        raise
+            if not codes:
+                return
 
 
 def update(sessions) -> None:
