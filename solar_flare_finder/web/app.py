@@ -1,5 +1,6 @@
 from collections import Counter
 from datetime import UTC, datetime, timedelta
+from ipaddress import ip_address
 from pathlib import Path
 from threading import BoundedSemaphore, Lock
 from typing import Annotated
@@ -414,3 +415,16 @@ def health(session: Db):
     if not run or not run.last_success or now() - run.last_success > STALE:
         raise HTTPException(503, "The flare list has not been updated for two days")
     return {"status": "ok", "last_success": run.last_success}
+
+
+@app.get("/health/backfill", include_in_schema=False)
+def backfill_health(request: Request, session: Db):
+    """For an uptime check on the local network: fails if the latest backfill left gaps."""
+    # Caddy adds this header for every visitor, so only direct local requests get an answer.
+    proxied = "X-Forwarded-For" in request.headers
+    if proxied or ip_address(request.client.host).is_global:
+        raise HTTPException(404)
+    run = runs(session).get("BACKFILL")
+    if run and run.error:
+        raise HTTPException(503, f"{run.error}. Start the backfill again to fill the gaps")
+    return {"status": "ok" if run else "never run"}

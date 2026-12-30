@@ -15,7 +15,7 @@ Needs Python 3.11 or later.
 ```bash
 pip install -e .[dev]
 solar-flare-finder flares --start 2013-11-01 --end 2013-12-01    # all flares, HEK positions for one month
-solar-flare-finder backfill --start 2013-11-01 --end 2013-12-01  # what each instrument observed that month
+solar-flare-finder backfill --start 2013-11-01 --end 2013-12-01  # what each instrument observed that month, about an hour
 uvicorn solar_flare_finder.web.app:app                           # http://localhost:8000
 ```
 
@@ -30,14 +30,19 @@ export SITE_DOMAIN=flares.example.org
 docker compose -f docker/docker-compose.yml up -d --build
 ```
 
-This runs the website with HTTPS and the daily update. Then load the history once:
+This runs the website with HTTPS and the daily update. When the first daily update has finished, run the backfill once:
 
 ```bash
-docker compose -f docker/docker-compose.yml run -d daily flares
-docker compose -f docker/docker-compose.yml run -d daily backfill --instrument IRIS   # wait for flares first, then repeat for each instrument
+docker compose -f docker/docker-compose.yml run -d daily backfill
 ```
 
-`backfill` only fills in what is missing, so it is safe to stop and run again. Fermi, ESP and RHESSI are the slowest, because they need one file for every day.
+`backfill` starts with the newest month and works back to 1995. For each month it loads the positions, then fills in every instrument. It only fills in what is missing, so it is safe to stop and run again.
+
+It is slow on purpose, because no archive here publishes a limit on requests. It waits 10 seconds after each reply before asking the same server again, and 60 seconds for LMSAL. Everything takes about 7 to 8 days and downloads about 120 GB, which is not kept. If a server is down, everything waits while it is tried again up to three times, an hour apart. If it is still down, or refuses a request, the backfill carries on with the other servers. If it cannot load positions, it ends. Run it again later to fill the gaps.
+
+A backfill never starts by itself: not with the website, the daily update or a new version. Only running the command, or turning on the service below, starts one. The daily update does run by itself, and fills in the last 90 days at normal speed, so leave it off on a test server.
+
+`/health/backfill` shows which sources failed in the latest backfill. It returns an error until a backfill finishes without gaps, so an uptime monitor can warn you. It only answers direct requests from the local network, not visitors who come through Caddy. With Docker, only Caddy can reach the site, so read the log instead.
 
 The daily job also writes `flares.db.backup` next to the database. **Copy it to another machine**, because it does not protect you if the server is lost. Point an uptime monitor at `/health`, which fails if the flare list is two days out of date.
 
@@ -56,6 +61,8 @@ systemctl daemon-reload
 bash repo/deploy/update.sh
 systemctl enable --now solar-flare-finder@web solar-flare-finder@daily solar-flare-finder-update.timer
 ```
+
+When the first daily update has finished, start the backfill with `systemctl enable --now solar-flare-finder-backfill`. Once you have turned it on, it continues after a reboot or a new version. `systemctl disable --now solar-flare-finder-backfill` turns it off. Watch it with `journalctl -fu solar-flare-finder-backfill`. To fill gaps, start it again with `systemctl start solar-flare-finder-backfill`. When nothing is missing, turn it off.
 
 It then looks at `main` every five minutes, and installs a new version once its tests have passed on GitHub. If the site does not work afterwards, it goes back to the previous version and waits for a newer one. See what it did with `journalctl -u solar-flare-finder-update`. It does not change the files in `/etc/systemd/system`, or add columns to the database: a version that needs a new column is undone until you [add it](#add-a-new-column-to-an-existing-database).
 
@@ -93,7 +100,7 @@ Each visitor can start 60 new light curve downloads an hour, counted by address,
 1. Write a class in `solar_flare_finder/instruments/` with a `spec`, which names its mission, and a `windows(start, end)` method that says when the instrument was taking data and where it pointed. `iris.py` is a short example. Mark each separate image with `image=True`, so that it is counted.
 2. Add it to the list in `solar_flare_finder/instruments/__init__.py`.
 3. Add a test with a small sample of its data to `tests/test_instruments.py`.
-4. Run `solar-flare-finder backfill --instrument NAME`.
+4. Run `solar-flare-finder backfill --instrument NAME`. It uses the positions that are already stored.
 
 The matching, database, website, API and CSV need no other changes, apart from the text: describe the source on the About page, and if it takes separate images, add it wherever "XRT, SOT and EIT" are named.
 

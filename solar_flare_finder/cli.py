@@ -4,6 +4,7 @@ from datetime import datetime
 
 from solar_flare_finder.core.utils import now
 from solar_flare_finder.instruments import INSTRUMENTS
+from solar_flare_finder.instruments.sources import slowly
 from solar_flare_finder.pipeline import update as pipeline
 from solar_flare_finder.pipeline.build_flare_list import build_flare_list, update_positions
 from solar_flare_finder.storage.db import open_database
@@ -15,8 +16,13 @@ def main() -> None:
     commands.add_parser("update", help="daily job: refresh the flare list and the last 90 days")
 
     flares = commands.add_parser("flares", help="load the flare list and HEK positions")
-    fill = commands.add_parser("backfill", help="fill in missing observations")
-    fill.add_argument("--instrument", choices=INSTRUMENTS, action="append", help="default: all")
+    fill = commands.add_parser("backfill", help="fill in missing observations, slowly")
+    fill.add_argument(
+        "--instrument",
+        choices=INSTRUMENTS,
+        action="append",
+        help="default: all, and HEK positions",
+    )
     for command in (flares, fill):
         command.add_argument("--start", type=datetime.fromisoformat, default=datetime(1995, 1, 1))
         command.add_argument("--end", type=datetime.fromisoformat, default=now())
@@ -32,11 +38,10 @@ def main() -> None:
     elif args.command == "flares":
         with pipeline.recorded(sessions, "FLARES"), sessions() as session:
             logging.info("%d flares", build_flare_list(session))
-        with pipeline.recorded(sessions, "POSITIONS"), sessions() as session:
+        with pipeline.recorded(sessions, "POSITIONS"), sessions() as session, slowly():
             logging.info("%d positions", update_positions(session, args.start, args.end))
     elif args.command == "backfill":
-        codes = args.instrument or list(INSTRUMENTS)
-        pipeline.backfill(sessions, args.start, args.end, codes)
+        pipeline.backfill(sessions, args.start, args.end, args.instrument)
     elif args.command == "export":
         from solar_flare_finder.web.filters import Search, csv_lines
 

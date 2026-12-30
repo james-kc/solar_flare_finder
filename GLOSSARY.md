@@ -18,3 +18,11 @@ The place an instrument sees the Sun from. Most are near Earth; an instrument el
 **Mission**:
 A spacecraft and all the instruments listed here that it carries, whether or not each is still operating. Its instruments are shown or hidden together: hidden only when none of them was operating for any flare in view.
 _Avoid_: Satellite, group
+
+**Backfill**:
+Working out the missing results for past flares, newest first. It never replaces a result that is already there, unless the flare's position has changed.
+_Avoid_: History load, full load
+
+**Daily update**:
+The job that refreshes the flare list and looks again at recent flares, because data arrives late.
+_Avoid_: Backfill

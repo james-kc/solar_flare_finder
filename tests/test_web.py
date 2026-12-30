@@ -442,6 +442,21 @@ def test_health_fails_when_out_of_date():
     assert client.get("/health").status_code == 200
 
 
+def test_backfill_problems_are_only_shown_locally():
+    local = TestClient(app, client=("192.168.1.5", 50000))
+    assert local.get("/health/backfill").status_code == 200  # never run
+    with sessions() as session:
+        session.add(UpdateRun(source="BACKFILL", last_attempt=PEAK, error="AIA: jsoc is down"))
+        session.commit()
+    reply = local.get("/health/backfill")
+    assert reply.status_code == 503 and "jsoc is down" in reply.text
+    # Through a proxy, even one that is not trusted to name the visitor, or straight from outside
+    proxied = local.get("/health/backfill", headers={"X-Forwarded-For": "8.8.8.8"})
+    outside = TestClient(app, client=("8.8.8.8", 50000)).get("/health/backfill")
+    assert proxied.status_code == outside.status_code == 404
+    assert "jsoc is down" not in client.get("/about").text + client.get("/api/instruments").text
+
+
 def test_csv_holds_no_connection_while_sending(monkeypatch):
     monkeypatch.setattr(filters, "CSV_BATCH", 1)
     pool = sessions.kw["bind"].pool

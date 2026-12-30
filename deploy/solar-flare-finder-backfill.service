@@ -1,0 +1,23 @@
+# Fills in the missing results slowly, newest flares first. Takes about a week, then stops.
+# Off until you turn it on. See the README.
+# After a failure that ends it early, start it again to fill the gaps.
+[Unit]
+Description=Backfill Solar Flare Finder
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=flares
+WorkingDirectory=/opt/solar-flare-finder
+Environment=HOME=/opt/solar-flare-finder/data
+Environment=SFF_DATABASE=/opt/solar-flare-finder/data/flares.db
+ExecStart=/opt/solar-flare-finder/current/.venv/bin/solar-flare-finder backfill
+# Only after a crash: it ends normally when it is done or a server refuses.
+Restart=on-failure
+RestartSec=60
+NoNewPrivileges=yes
+# A broken file from an archive could otherwise use up all the memory.
+MemoryMax=1500M
+
+[Install]
+WantedBy=multi-user.target

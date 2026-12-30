@@ -86,6 +86,8 @@ Responsibilities include:
 - Triggering observation computations
 - Persisting results to the database
 - Handling retries and partial failures
+- Backfilling slowly, from the newest month to the oldest, and leaving alone any
+  server that refuses. ``instruments.sources`` keeps the wait for each server
 
 The pipeline depends on ``core``, ``instruments``, and ``storage``.
 

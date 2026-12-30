@@ -1,14 +1,17 @@
 """Readers for archives that serve more than one instrument."""
 
 import json
+import logging
 import re
 import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from functools import lru_cache
+from http.client import HTTPException
 
 import numpy as np
 from scipy.io import readsav
@@ -18,24 +21,116 @@ from solar_flare_finder.core.utils import now
 
 from .base import NoData, days
 
+log = logging.getLogger(__name__)
+
 ATTEMPTS = 3
+# So that an archive can get in touch.
+USER_AGENT = "solar-flare-finder (+https://github.com/james-kc/solar_flare_finder)"
+
+
+# Seconds to wait after a server's reply in a long load. No archive here publishes a limit, so
+# these keep each one below six requests a minute, and LMSAL below one.
+PAUSE = 10
+LONGER_PAUSES = {"www.lmsal.com": 60}
+
+
+REFUSED = (403, 429)
+# After the usual attempts fail in a long load, wait for the server to come back.
+HOURLY = [3600] * 3
+
+
+class ServerError(Exception):
+    """A server could not be reached, or had an error of its own."""
+
+    def __init__(self, server: str, reason):
+        super().__init__(f"{server}: {reason}")
+        self.server = server
+
+
+class ServerStopped(ServerError):
+    """A long load no longer uses this server, because it refused or kept failing."""
+
+
+class Pace:
+    """Keeps a long load gentle on each server, and remembers which ones to leave alone."""
+
+    def __init__(self):
+        self.started = time.monotonic()  # the first request waits too, in case of a quick restart
+        self.replied = {}
+        self.stopped = {}  # the reason for each server
+        self.doubtful = set()  # servers that stayed down, until another day of flares works
+        self.answered = set()  # servers that answered during the current day of flares
+
+    def wait(self, server: str) -> None:
+        if server in self.stopped:
+            raise ServerStopped(server, self.stopped[server])
+        ready = self.replied.get(server, self.started) + LONGER_PAUSES.get(server, PAUSE)
+        time.sleep(max(0, ready - time.monotonic()))
+
+    def good_day(self) -> None:
+        self.doubtful -= self.answered
+
+    def stop(self, server: str, reason) -> ServerStopped:
+        self.stopped[server] = str(reason)
+        return ServerStopped(server, reason)
+
+    def still_down(self, server: str, reason) -> ServerError:
+        """The first time can be one bad file, so only the next day of flares stops the server."""
+        if server in self.doubtful:
+            return self.stop(server, f"still down after {len(HOURLY)} hourly attempts, {reason}")
+        self.doubtful.add(server)
+        return ServerError(server, reason)
+
+
+_pace: Pace | None = None
+
+
+@contextmanager
+def slowly():
+    """Every download inside this waits between requests to the same server."""
+    global _pace
+    _pace = Pace()
+    try:
+        yield _pace
+    finally:
+        _pace = None
 
 
 def fetch(url: str, attempts: int = ATTEMPTS, timeout: float = 120) -> bytes:
     """Download a URL. Raises NoData if it does not exist."""
-    for attempt in range(1, attempts + 1):
+    server = urllib.parse.urlsplit(url).hostname
+    retries = [5 * attempt for attempt in range(1, attempts)]  # seconds before each one
+    if _pace and server not in _pace.doubtful:
+        retries += HOURLY
+    for retry in (*retries, None):
+        if _pace:
+            _pace.wait(server)
         try:
-            with urllib.request.urlopen(url, timeout=timeout) as response:
-                return response.read()
-        except urllib.error.HTTPError as error:
-            if error.code == 404:
+            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                content = response.read()
+            if _pace:
+                _pace.answered.add(server)
+            return content
+        except (OSError, HTTPException) as error:
+            code = getattr(error, "code", 500)  # it has none if there was no whole reply
+            if code == 404:
+                if _pace:
+                    _pace.answered.add(server)
                 raise NoData(url) from error
-            if error.code < 500 or attempt == attempts:
+            if _pace and code in REFUSED:
+                raise _pace.stop(server, error) from error
+            if code < 500:
                 raise
-        except OSError:
-            if attempt == attempts:
-                raise
-        time.sleep(5 * attempt)
+            if retry is None:
+                failure = _pace.still_down(server, error) if _pace else ServerError(server, error)
+                raise failure from error
+            if retry in HOURLY:
+                log.warning("%s: %s. Trying again in an hour", server, error)
+        finally:
+            if _pace:
+                _pace.replied[server] = time.monotonic()
+        time.sleep(retry)
 
 
 # Part of each cache key, so that a long-running process still sees new files.
@@ -100,7 +195,8 @@ def _hcr_month(instrument: str, month: datetime, _day: str) -> list[Window]:
         "stopTime": f"{after:%Y-%m-%dT%H:%M}",
         "limit": limit,
     }
-    reply = json.loads(fetch(f"{HCR}?{urllib.parse.urlencode(query)}"))
+    # Not UTF-8, which matters for observers' notes with an Å in them.
+    reply = json.loads(fetch(f"{HCR}?{urllib.parse.urlencode(query)}").decode("latin-1"))
     if "Events" not in reply:
         raise RuntimeError(f"HCR error for {instrument}: {str(reply)[:200]}")
     if len(reply["Events"]) >= limit:

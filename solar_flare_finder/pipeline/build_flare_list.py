@@ -204,7 +204,9 @@ def update_positions(session, start: datetime, end: datetime) -> int:
     while month < end:
         after = (month + timedelta(days=32)).replace(day=1)
         flares = session.scalars(
-            select(Flare).where(Flare.flare_peak >= month, Flare.flare_peak < after)
+            select(Flare).where(
+                Flare.flare_peak.between(max(month, start), end), Flare.flare_peak < after
+            )
         ).all()
         positions = hek_positions(month, after) if flares else []
         for flare in flares:
