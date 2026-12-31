@@ -121,5 +121,20 @@ Run `solar-flare-finder export solar_flares.csv` and upload the file to [Zenodo]
 
 `python dev/compare_catalogue.py 2013-11-01 2013-12-01` compares it with the new database.
 
+## Licence
+
+Solar Flare Finder began as an MSci thesis project, written in a programming language that needs an expensive licence. It was rebuilt in Python because the tools needed for science should not be behind a paywall. It is free for everyone to use, and the licence is there to keep it that way.
+
+**Code:** Copyright (C) 2026 James Kavanagh-Cranston, under the [GNU Affero General Public License](LICENSE), version 3 or later. You can use, change and share it. If you share a changed version, or let people use one through a website, you must offer them its code under the same licence. Changes you keep for your own use can stay private.
+
+If this licence stops you using part of the code in another open source project, please open an issue. Other terms may be possible.
+
+**Results:** the CSV files and the results on the website are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). You can use them for anything if you credit James Kavanagh-Cranston, Solar Flare Finder. The original data keeps the terms of the archives it came from.
+
+The fonts and Swagger UI in `solar_flare_finder/web/static/` have their own licences, which are next to them.
+
 ## MSci Thesis
 [Statistics of Multi-Instrument Observations of Solar Flares](https://github.com/james-kc/solar_flare_finder/blob/main/Statistics%20of%20Multi-Instrument%20Observations%20of%20Solar%20Flares%20-%20James%20Kavanagh-Cranston.pdf)
+
+
+The thesis is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), except for figures and other material credited to other sources.

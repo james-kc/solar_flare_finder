@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 
 WORKDIR /app
-COPY docker/requirements.txt pyproject.toml README.md ./
+COPY docker/requirements.txt pyproject.toml README.md LICENSE ./
 COPY solar_flare_finder solar_flare_finder
 RUN pip install --no-cache-dir -r requirements.txt && pip install --no-cache-dir --no-deps .
 
