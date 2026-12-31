@@ -22,7 +22,6 @@ It does not wait for LMSAL, who supply the HEK positions and the EIS, IRIS and S
 
 ## Make it reusable
 
-- Choose a licence. `LICENSE` is empty, so nobody can clearly reuse the code yet.
 - Publish the first CSV on Zenodo for a DOI, after the history is loaded.
 
 ## Not tested yet
