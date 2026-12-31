@@ -40,7 +40,7 @@ docker compose -f docker/docker-compose.yml run -d daily backfill
 
 `backfill` starts with the newest month and works back to 1995. For each month it loads the positions, then fills in every instrument. It only fills in what is missing, so it is safe to stop and run again.
 
-It is slow on purpose, because no archive here publishes a limit on requests. It waits 10 seconds after each reply before asking the same server again, and 60 seconds for LMSAL. Everything takes about 7 to 8 days and downloads about 120 GB, which is not kept. If a server is down, everything waits while it is tried again up to three times, an hour apart. If it is still down, or refuses a request, the backfill carries on with the other servers. If it cannot load positions, it ends. Run it again later to fill the gaps.
+It is slow on purpose, because no archive here publishes a limit on requests. It waits 10 seconds after each reply before asking the same server again, and 60 seconds for LMSAL and LASP. Everything takes about 10 to 11 days and downloads about 120 GB, which is not kept. If a server is down, everything waits while it is tried again up to three times, an hour apart. If it is still down, or refuses a request, the backfill carries on with the other servers. If it cannot load positions, it ends. Run it again later to fill the gaps.
 
 A backfill never starts by itself: not with the website, the daily update or a new version. Only running the command, or turning on the service below, starts one. The daily update does run by itself, and fills in the last 90 days at normal speed, so leave it off on a test server.
 
