@@ -1,6 +1,7 @@
 """Decide whether an instrument observed a flare. Shared by every instrument."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
+from itertools import pairwise
 
 from .constants import InstrumentSpec
 from .flare import SolarFlare
@@ -17,21 +18,28 @@ from .utils import fraction_covered, interval_intersection, merge_intervals
 MINUTE = timedelta(minutes=1)
 
 
-def match(flare: SolarFlare, spec: InstrumentSpec, windows: list[Window]) -> InstrumentObservation:
-    start, peak, end = flare.start, flare.peak, flare.end
-
-    if not spec.operating(peak):
-        return InstrumentObservation(NOT_OPERATIONAL)
+def flare_period(
+    start: datetime, peak: datetime, end: datetime | None
+) -> tuple[datetime, datetime] | None:
+    """When the flare started and ended, or None if that is not known."""
     if end is None:
-        return InstrumentObservation(UNKNOWN)
-
+        return None
     # GOES times have one-minute resolution, so a phase can appear to last no time at all.
     if start == peak:
         start -= MINUTE
     if peak == end:
         end += MINUTE
-    if not start < peak < end:
+    return (start, end) if start < peak < end else None
+
+
+def match(flare: SolarFlare, spec: InstrumentSpec, windows: list[Window]) -> InstrumentObservation:
+    peak = flare.peak
+    if not spec.operating(peak):
+        return InstrumentObservation(NOT_OPERATIONAL)
+    period = flare_period(flare.start, peak, flare.end)
+    if period is None:
         return InstrumentObservation(UNKNOWN)
+    start, end = period
 
     windows = [w for w in windows if w.start < end and w.end > start]
     if spec.needs_pointing and windows:
@@ -59,3 +67,23 @@ def match(flare: SolarFlare, spec: InstrumentSpec, windows: list[Window]) -> Ins
     if spec.has_flare_flag:
         result.flare_flag = any(w.flare_flag for w in windows)
     return result
+
+
+def by_instrument(windows, start: datetime, end: datetime) -> dict[str, list]:
+    """When each instrument was observing between start and end."""
+    out = {}
+    for w in windows:
+        a, b = max(w.start, start), min(w.end, end)
+        if a < b:
+            out.setdefault(w.instrument, []).append([a, b])
+    return {name: merge_intervals(periods) for name, periods in out.items()}
+
+
+def all_at_once(periods: dict[str, list]) -> list:
+    """When every one of these instruments was observing."""
+    times = sorted({t for spans in periods.values() for span in spans for t in span})
+    return merge_intervals(
+        [a, b]
+        for a, b in pairwise(times)
+        if all(any(s <= a and b <= e for s, e in spans) for spans in periods.values())
+    )

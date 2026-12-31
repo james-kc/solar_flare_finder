@@ -174,6 +174,21 @@ def find(session, search: Search, page: int, size: int) -> list[Flare]:
     return session.scalars(query.offset((page - 1) * size).limit(size)).all()
 
 
+def best(session, first: int, size: int, strong: bool = False) -> list[Flare]:
+    """Checked flares, most instruments first. With strong, only C class and above."""
+    observed = func.count(case((Observation.status == OBSERVED, 1)))
+    # shortcut: counts every flare for each page, 0.5 s with all of them. Store it if that grows.
+    counts = select(Observation.flare_id, observed.label("n")).group_by(Observation.flare_id)
+    counts = counts.subquery()
+    query = select(Flare).join(counts, counts.c.flare_id == Flare.id)
+    if strong:
+        query = query.where(Flare.class_letter.in_(("C", "M", "X")))
+    query = query.order_by(
+        counts.c.n.desc(), Flare.peak_flux.desc(), Flare.flare_peak.desc(), Flare.id.desc()
+    ).options(selectinload(Flare.observations), selectinload(Flare.windows))
+    return session.scalars(query.offset(first).limit(size)).all()
+
+
 class _Echo:
     def write(self, value):
         return value

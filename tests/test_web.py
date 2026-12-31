@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from solar_flare_finder.instruments import INSTRUMENTS
 from solar_flare_finder.instruments.base import NoData
 from solar_flare_finder.pipeline import light_curves
 from solar_flare_finder.pipeline.build_flare_list import flare_row
@@ -366,7 +367,9 @@ def test_csv():
     assert all(len(r.split(",")) == len(header.split(",")) for r in rows)
 
 
-@pytest.mark.parametrize("path", ["/", "/flares/1", "/about", "/api/flares/1", "/api/instruments"])
+@pytest.mark.parametrize(
+    "path", ["/", "/best", "/best/all", "/flares/1", "/about", "/api/flares/1", "/api/instruments"]
+)
 def test_pages(path):
     assert client.get(path).status_code == 200
 
@@ -421,6 +424,83 @@ def test_unchecked_flares_and_the_way_back():
     with sessions() as session:
         session.delete(session.get(Flare, 3))
         session.commit()
+
+
+@pytest.fixture
+def ranking():
+    """Flares from best to worst, by id. All but the last are checked."""
+    flares = (  # class, and the instruments that observed it
+        (39, "C1.0", ("AIA", "MEGSA", "ESP", "XRT")),
+        (38, "X1.0", ("AIA", "HMI")),
+        (37, "C2.0", ("AIA", "ESP")),
+        (36, "B9.0", ("AIA", "HMI")),
+        (35, "M1.0", ()),
+        (34, "X9.0", None),
+    )
+    start, end = PEAK - timedelta(minutes=10), PEAK + timedelta(minutes=10)
+    windows = {"XRT": (PEAK, PEAK + timedelta(minutes=8))}  # the others cover the whole flare
+    with sessions() as session:
+        for id, class_, observed in flares:
+            flux = filters.class_flux(class_)
+            session.add(Flare(**flare_row(id, start, PEAK, end, class_, flux)))
+            session.flush()
+            for code in INSTRUMENTS if observed is not None else ():
+                status = "observed" if code in observed else "not_observed"
+                session.add(Observation(flare_id=id, instrument=code, status=status))
+            for code in observed or ():
+                a, b = windows.get(code, (start, end))
+                session.add(ObservationWindow(flare_id=id, instrument=code, start=a, end=b))
+        session.commit()
+    yield
+    with sessions() as session:
+        for id, *_ in flares:
+            session.delete(session.get(Flare, id))
+        session.commit()
+
+
+def ranked(address):
+    """The flares made for this, in the order of the page."""
+    ids = re.findall(r'href="/flares/(\d+)"', client.get(address).text)
+    return [int(id) for id in ids if int(id) > 30]
+
+
+def test_best_observed_order(ranking, monkeypatch):
+    assert ranked("/best") == [39, 38, 37, 35]  # C class and above
+    assert ranked("/best/all") == [39, 38, 37, 36, 35]
+    monkeypatch.setattr(app_module, "TOP", 2)
+    monkeypatch.setattr(app_module, "PAGE_SIZE", 1)
+    assert ranked("/best") == [39, 38]
+    assert ranked("/best/all?page=2") == [38] and ranked("/best/all?page=99") == [35]
+    page = client.get("/best/all?page=2&detailed=1").text
+    assert 'href="/best/all?detailed=1&page=3#results"' in page
+    assert 'href="/best/all?page=2">Simple view' in page and '<td class="rank">2</td>' in page
+
+
+def test_best_observed_views(ranking):
+    simple, detailed = (client.get(f"/best/all{q}").text for q in ("", "?detailed=1"))
+    assert 'href="/best/all?detailed=1">Detailed view' in simple
+    assert "<td><b>4</b> instruments</td>" in simple and "<small>none</small>" in simple
+    assert "<span>AIA</span> <span>MEGSA</span> <span>ESP</span> <span>XRT</span>" in simple
+    assert 'left:50.0%;width:40.0%">all 4 at once</i>' in simple
+    assert detailed.count('class="lane"') >= 10
+
+
+def test_missing_results_make_it_at_least(ranking):
+    with sessions() as session:
+        for id, code in ((38, "EIS"), (35, "EIS")):
+            result = session.get(Flare, id).results[code]
+            result.status = "unknown"
+        session.commit()
+    page = client.get("/best").text
+    assert "<td><b>4</b>" in page  # nothing is missing for flare 39
+    assert "<small>at least</small> <b>2</b>" in page and "<small>unknown</small>" in page
+
+
+def test_way_back_to_best_observed():
+    page = client.get("/flares/1", headers={"referer": "http://site/best/all?page=2"}).text
+    assert 'href="/best/all?page=2">Back to best observed' in page
+    page = client.get("/flares/1", headers={"referer": "http://site/about?a=1"}).text
+    assert 'href="/">Back to search' in page
 
 
 def test_flare_page_is_not_shared_and_survives_a_bad_referer():

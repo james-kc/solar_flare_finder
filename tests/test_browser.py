@@ -106,9 +106,11 @@ def test_filters_stay_in_place_when_the_results_change(page):
     assert page.evaluate("scrollY") == 300 and chip.bounding_box()["y"] == before
 
 
-@pytest.mark.parametrize("query", ["", "open=SDO", "open=SDO&open=Hinode"])
-def test_no_instrument_is_cut_off(page, query):
-    page.goto(f"/?{query}")
+@pytest.mark.parametrize(
+    "address", ["/", "/?open=SDO", "/?open=SDO&open=Hinode", "/best", "/best?detailed=1"]
+)
+def test_no_instrument_is_cut_off(page, address):
+    page.goto(address)
     # Either side of the widths where the layout changes in style.css, and a phone.
     for width in (1440, 1190, 1180, 870, 860, 390):
         page.set_viewport_size({"width": width, "height": 900})
