@@ -38,7 +38,6 @@ INSTRUMENT_OBS_TABLE = "instrument_observations"
 WINDOWS_TABLE = "observation_windows"
 UPDATE_RUNS_TABLE = "update_runs"
 LIGHT_CURVES_TABLE = "light_curves"
-RANKINGS_TABLE = "rankings"
 
 
 ############################
@@ -66,7 +65,3 @@ class InstrumentSpec:
         return self.operational_start <= time and (
             self.operational_end is None or time <= self.operational_end
         )
-
-
-# Parts that count as one instrument when counting how many were observing together
-PART_OF = {"MEGSA": "EVE", "MEGSB": "EVE", "ESP": "EVE"}

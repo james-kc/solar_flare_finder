@@ -1,20 +1,14 @@
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import select
 
 from solar_flare_finder.core import InstrumentSpec, Window
 from solar_flare_finder.instruments.base import Instrument, NoData
 from solar_flare_finder.pipeline import build_flare_list as flares
 from solar_flare_finder.pipeline import update
 from solar_flare_finder.storage.db import open_database
-from solar_flare_finder.storage.models import (
-    Flare,
-    Observation,
-    ObservationWindow,
-    Ranking,
-    UpdateRun,
-)
+from solar_flare_finder.storage.models import Flare, Observation, ObservationWindow, UpdateRun
 
 PEAK = datetime(2013, 11, 9, 6, 32)
 MINUTE = timedelta(minutes=1)
@@ -83,38 +77,6 @@ def test_update_twice_gives_one_result(sessions):
         (result,) = session.scalars(select(Observation))
         assert (result.status, result.frac_obs, result.frac_obs_rise) == ("observed", 0.75, 0.5)
         assert len(session.scalars(select(ObservationWindow)).all()) == 1
-
-
-def rankings(sessions):
-    with sessions() as session:
-        return [(r.together, r.share) for r in session.scalars(select(Ranking))]
-
-
-def test_ranking_follows_the_results(sessions):
-    save(sessions, row())
-    assert rankings(sessions) == []  # not checked yet
-    run(sessions, Fake())
-    run(sessions, Fake())
-    assert rankings(sessions) == [(1, 0.75)]
-    save(sessions, row(hpc_x=900.0))  # its results are forgotten
-    assert rankings(sessions) == []
-    run(sessions, Fake())
-    assert rankings(sessions) == [(0, 0)]
-
-
-def test_daily_ranking_corrects_every_flare(sessions, monkeypatch):
-    monkeypatch.setattr(update, "RANK_BATCH", 1)
-    save(sessions, row(), row(id=201311090621), row(id=201311090622, flare_end=None))
-    run(sessions, Fake())
-    with sessions() as session:
-        session.execute(delete(Ranking))
-        session.add(Ranking(flare_id=201311090620, together=0, share=0))  # out of date
-        session.add(Flare(**row(id=1)))  # not checked, but ranked
-        session.flush()
-        session.add(Ranking(flare_id=1, together=5, share=1))
-        session.commit()
-        update.rank_all(session)
-    assert sorted(rankings(sessions)) == [(0, 0), (1, 0.75), (1, 0.75)]
 
 
 def test_number_of_images_is_stored(sessions):

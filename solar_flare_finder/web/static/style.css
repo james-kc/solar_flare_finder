@@ -112,12 +112,12 @@ thead th { font-size: .85rem; font-weight: 500; color: var(--muted); } tbody th 
 .best tbody a::after { content: ""; position: absolute; inset: 0; } /* the whole row opens the flare */
 .best .rank { font-family: var(--digits); color: var(--muted); } .best b { font: 500 1.25rem var(--digits); } .best small { font-size: .87rem; color: var(--muted); }
 .strip { position: relative; padding-top: .55rem; } .strip div { position: relative; height: 1.35rem; border-radius: 5px; overflow: hidden; background: color-mix(in oklab, var(--coverage) 18%, var(--card)); }
-.strip i { position: absolute; top: 0; bottom: 0; overflow: hidden; background: var(--coverage); color: var(--on-accent); font: 500 .8rem/1.35rem Plex, system-ui, sans-serif; text-align: center; }
+.strip i { position: absolute; top: 0; bottom: 0; min-width: 3px; overflow: hidden; background: var(--coverage); color: var(--on-accent); font: 500 .8rem/1.35rem Plex, system-ui, sans-serif; text-align: center; }
 .marker { width: 0; border: 5px solid transparent; border-top: 7px solid var(--gold); border-bottom: 0; } .strip .marker { position: absolute; top: 0; margin-left: -5px; }
 .names { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .4rem; } .names span { padding: .05rem .45rem; border: 1px solid var(--line); border-radius: 4px; font-size: .78rem; color: var(--muted); }
 .lanes { position: relative; } .lane { position: relative; display: grid; grid-template-columns: 3.8rem minmax(0, 1fr); align-items: center; height: 1.1rem; font-size: .78rem; color: var(--muted); }
 .lane div { position: relative; height: .38rem; } .lane i { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 3px; background: var(--coverage); }
-.behind { position: absolute; left: 3.8rem; right: 0; top: 0; bottom: 0; } .behind i { position: absolute; top: 0; bottom: 0; background: color-mix(in oklab, var(--accent) 14%, var(--card)); } .behind u { position: absolute; top: 0; bottom: 0; border-left: 2px dotted var(--gold); }
+.behind { position: absolute; left: 3.8rem; right: 0; top: 0; bottom: 0; } .behind i { position: absolute; top: 0; bottom: 0; min-width: 3px; background: color-mix(in oklab, var(--accent) 14%, var(--card)); } .behind u { position: absolute; top: 0; bottom: 0; border-left: 2px dotted var(--gold); }
 .swatch { width: 1.6rem; height: .9rem; border-radius: 3px; background: var(--coverage); } .swatch.pale { background: color-mix(in oklab, var(--coverage) 18%, var(--card)); } .swatch.shade { background: color-mix(in oklab, var(--accent) 14%, var(--card)); }
 .swatch.line { height: .38rem; } .swatch.dots { width: 0; border-radius: 0; background: none; border-left: 2px dotted var(--gold); }
 

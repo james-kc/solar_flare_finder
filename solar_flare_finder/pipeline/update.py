@@ -8,33 +8,20 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, func, select
 
 from solar_flare_finder.core import SolarFlare
-from solar_flare_finder.core.matching import (
-    by_instrument,
-    flare_period,
-    match,
-    observing_together,
-)
+from solar_flare_finder.core.matching import match
 from solar_flare_finder.core.observation import UNKNOWN, InstrumentObservation
 from solar_flare_finder.core.utils import now
 from solar_flare_finder.instruments import INSTRUMENTS
 from solar_flare_finder.instruments.base import Instrument, NoData
 from solar_flare_finder.instruments.sources import Pace, ServerError, ServerStopped, slowly
-from solar_flare_finder.storage.models import (
-    Flare,
-    Observation,
-    ObservationWindow,
-    Ranking,
-    UpdateRun,
-)
+from solar_flare_finder.storage.models import Flare, Observation, ObservationWindow, UpdateRun
 
 from .build_flare_list import build_flare_list, update_positions
 
 log = logging.getLogger(__name__)
 
 RECHECK = timedelta(days=90)  # data arrives late, so recent flares are looked at again
-# Separate images closer than this become one bar, and count as observing in the ranking.
-JOIN_GAP = timedelta(minutes=2)
-RANK_BATCH = 1000
+JOIN_GAP = timedelta(minutes=2)  # for drawing: separate images closer than this become one bar
 MAX_FAILURES = 3
 RESULT_FIELDS = (
     "status",
@@ -95,35 +82,6 @@ def store(session, flare: Flare, code: str, result: InstrumentObservation) -> No
         session.add(ObservationWindow(flare_id=flare.id, instrument=code, start=start, end=end))
 
 
-def rank(session, flares: list[Flare]) -> None:
-    """Work out again where these flares come in the best observed order."""
-    windows = defaultdict(list)
-    wanted = ObservationWindow.flare_id.in_([f.id for f in flares])
-    for w in session.scalars(select(ObservationWindow).where(wanted)):
-        windows[w.flare_id].append(w)
-    for f in flares:
-        together, share = 0, 0.0
-        if period := flare_period(f.flare_start, f.flare_peak, f.flare_end):
-            together, share, _ = observing_together(by_instrument(windows[f.id], *period), *period)
-        session.merge(Ranking(flare_id=f.id, together=together, share=share))
-
-
-def rank_all(session) -> None:
-    """Rank every checked flare again.
-
-    A backfill that started with an older version stores results without ranking them.
-    """
-    checked = select(Observation.flare_id).distinct()
-    session.execute(delete(Ranking).where(Ranking.flare_id.not_in(checked)))
-    ids = session.scalars(checked).all()
-    for i in range(0, len(ids), RANK_BATCH):
-        batch = ids[i : i + RANK_BATCH]
-        rank(session, session.scalars(select(Flare).where(Flare.id.in_(batch))).all())
-        session.commit()
-        session.expunge_all()  # or all of them would stay in memory
-    session.commit()
-
-
 def observe(session, instrument: Instrument, flares: list[Flare]) -> None:
     """Store results for flares that peaked on the same day."""
     spec = instrument.spec
@@ -146,7 +104,6 @@ def observe(session, instrument: Instrument, flares: list[Flare]) -> None:
         if windows is None and result.status == "not_observed":
             result = InstrumentObservation(UNKNOWN)
         store(session, f, spec.code, result)
-    rank(session, flares)
     session.commit()
 
 
@@ -292,8 +249,6 @@ def update(sessions) -> None:
         log.info("%d flares", build_flare_list(session))
     with recorded(sessions, "POSITIONS"), sessions() as session:
         log.info("%d new positions", update_positions(session, end - RECHECK, end))
-    with recorded(sessions, "RANKING"), sessions() as session:
-        rank_all(session)
     for code, instrument in INSTRUMENTS.items():
         with recorded(sessions, code):
             update_instrument(sessions, instrument, end - RECHECK, end, refresh=True)

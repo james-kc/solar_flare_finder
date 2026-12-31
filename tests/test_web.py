@@ -10,13 +10,7 @@ from solar_flare_finder.instruments import INSTRUMENTS
 from solar_flare_finder.instruments.base import NoData
 from solar_flare_finder.pipeline import light_curves
 from solar_flare_finder.pipeline.build_flare_list import flare_row
-from solar_flare_finder.storage.models import (
-    Flare,
-    Observation,
-    ObservationWindow,
-    Ranking,
-    UpdateRun,
-)
+from solar_flare_finder.storage.models import Flare, Observation, ObservationWindow, UpdateRun
 from solar_flare_finder.web import app as app_module
 from solar_flare_finder.web import filters
 from solar_flare_finder.web.app import app, downloads, sessions
@@ -434,25 +428,28 @@ def test_unchecked_flares_and_the_way_back():
 
 @pytest.fixture
 def ranking():
-    """Flares from best to worst, by id. All but the last are ranked."""
-    flares = (  # class, together, share
-        (39, "C1.0", 3, 0.6),
-        (38, "X1.0", 2, 0.9),
-        (37, "C2.0", 2, 0.9),
-        (36, "B9.0", 2, 0.8),
-        (35, "M1.0", 0, 0.0),
-        (34, "X9.0", None, None),
+    """Flares from best to worst, by id. All but the last are checked."""
+    flares = (  # class, and the instruments that observed it
+        (39, "C1.0", ("AIA", "MEGSA", "ESP", "XRT")),
+        (38, "X1.0", ("AIA", "HMI")),
+        (37, "C2.0", ("AIA", "ESP")),
+        (36, "B9.0", ("AIA", "HMI")),
+        (35, "M1.0", ()),
+        (34, "X9.0", None),
     )
+    start, end = PEAK - timedelta(minutes=10), PEAK + timedelta(minutes=10)
+    windows = {"XRT": (PEAK, PEAK + timedelta(minutes=8))}  # the others cover the whole flare
     with sessions() as session:
-        for id, class_, together, share in flares:
-            times = PEAK - timedelta(minutes=10), PEAK, PEAK + timedelta(minutes=10)
-            session.add(Flare(**flare_row(id, *times, class_, filters.class_flux(class_))))
+        for id, class_, observed in flares:
+            flux = filters.class_flux(class_)
+            session.add(Flare(**flare_row(id, start, PEAK, end, class_, flux)))
             session.flush()
-            if together is not None:
-                session.add(Ranking(flare_id=id, together=together, share=share))
-        for code in ("AIA", "MEGSA", "ESP"):
-            window = {"start": PEAK - timedelta(minutes=5), "end": PEAK + timedelta(minutes=9)}
-            session.add(ObservationWindow(flare_id=39, instrument=code, **window))
+            for code in INSTRUMENTS if observed is not None else ():
+                status = "observed" if code in observed else "not_observed"
+                session.add(Observation(flare_id=id, instrument=code, status=status))
+            for code in observed or ():
+                a, b = windows.get(code, (start, end))
+                session.add(ObservationWindow(flare_id=id, instrument=code, start=a, end=b))
         session.commit()
     yield
     with sessions() as session:
@@ -462,39 +459,41 @@ def ranking():
 
 
 def ranked(address):
-    return [int(id) for id in re.findall(r'href="/flares/(\d+)"', client.get(address).text)]
+    """The flares made for this, in the order of the page."""
+    ids = re.findall(r'href="/flares/(\d+)"', client.get(address).text)
+    return [int(id) for id in ids if int(id) > 30]
 
 
 def test_best_observed_order(ranking, monkeypatch):
     assert ranked("/best") == [39, 38, 37, 35]  # C class and above
     assert ranked("/best/all") == [39, 38, 37, 36, 35]
     monkeypatch.setattr(app_module, "TOP", 2)
-    monkeypatch.setattr(app_module, "PAGE_SIZE", 2)
+    monkeypatch.setattr(app_module, "PAGE_SIZE", 1)
     assert ranked("/best") == [39, 38]
-    assert ranked("/best/all?page=2") == [37, 36] and ranked("/best/all?page=99") == [35]
+    assert ranked("/best/all?page=2") == [38] and ranked("/best/all?page=99") == [35]
     page = client.get("/best/all?page=2&detailed=1").text
     assert 'href="/best/all?detailed=1&page=3#results"' in page
-    assert 'href="/best/all?page=2">Simple view' in page and '<td class="rank">3</td>' in page
+    assert 'href="/best/all?page=2">Simple view' in page and '<td class="rank">2</td>' in page
 
 
 def test_best_observed_views(ranking):
-    simple, detailed = (client.get(f"/best{q}").text for q in ("", "?detailed=1"))
-    assert 'href="/best?detailed=1">Detailed view' in simple
-    assert "<span>AIA</span> <span>EVE</span>" in simple and "14 of 20 min" in simple
-    assert 'left:25.0%;width:70.0%">2 together</i>' in simple
-    assert detailed.count('class="lane"') == 2 and "MEGSA" not in detailed
-    assert "<small>at least</small> <b>2</b>" in simple  # the others are not checked yet
-    assert "<small>unknown</small>" in simple  # nothing is known about flare 35
+    simple, detailed = (client.get(f"/best/all{q}").text for q in ("", "?detailed=1"))
+    assert 'href="/best/all?detailed=1">Detailed view' in simple
+    assert "<td><b>4</b> instruments</td>" in simple and "<small>none</small>" in simple
+    assert "<span>AIA</span> <span>MEGSA</span> <span>ESP</span> <span>XRT</span>" in simple
+    assert 'left:50.0%;width:40.0%">all 4 at once</i>' in simple
+    assert detailed.count('class="lane"') >= 10
 
 
-def test_known_results_are_not_at_least(ranking):
+def test_missing_results_make_it_at_least(ranking):
     with sessions() as session:
-        for code in INSTRUMENTS:
-            session.add(Observation(flare_id=39, instrument=code, status="not_observed"))
-            session.add(Observation(flare_id=35, instrument=code, status="not_observed"))
+        for id, code in ((38, "EIS"), (35, "EIS")):
+            result = session.get(Flare, id).results[code]
+            result.status = "unknown"
         session.commit()
     page = client.get("/best").text
-    assert "at least</small> <b>2" not in page and "none for half the flare" in page
+    assert "<td><b>4</b>" in page  # nothing is missing for flare 39
+    assert "<small>at least</small> <b>2</b>" in page and "<small>unknown</small>" in page
 
 
 def test_way_back_to_best_observed():

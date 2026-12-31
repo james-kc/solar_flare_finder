@@ -24,7 +24,6 @@ from solar_flare_finder.core.constants import (
     FLARES_TABLE,
     INSTRUMENT_OBS_TABLE,
     LIGHT_CURVES_TABLE,
-    RANKINGS_TABLE,
     UPDATE_RUNS_TABLE,
     WINDOWS_TABLE,
 )
@@ -117,18 +116,6 @@ class ObservationWindow(Base):
     instrument = Column(String, nullable=False)
     start = Column(DateTime, nullable=False)
     end = Column(DateTime, nullable=False)
-
-
-class Ranking(Base):
-    """What puts a flare in the best observed order. Flares not checked yet have no row."""
-
-    __tablename__ = RANKINGS_TABLE
-
-    flare_id = Column(
-        BigInteger, ForeignKey(f"{FLARES_TABLE}.id", ondelete="CASCADE"), primary_key=True
-    )
-    together = Column(Integer, nullable=False)  # instruments, for at least half the flare
-    share = Column(Float, nullable=False)  # the fraction of the flare that lasted
 
 
 class LightCurve(Base):

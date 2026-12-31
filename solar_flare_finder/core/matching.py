@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 from itertools import pairwise
 
-from .constants import PART_OF, InstrumentSpec
+from .constants import InstrumentSpec
 from .flare import SolarFlare
 from .observation import (
     NOT_OBSERVED,
@@ -70,30 +70,20 @@ def match(flare: SolarFlare, spec: InstrumentSpec, windows: list[Window]) -> Ins
 
 
 def by_instrument(windows, start: datetime, end: datetime) -> dict[str, list]:
-    """When each instrument was observing between start and end. EVE's parts are joined."""
+    """When each instrument was observing between start and end."""
     out = {}
     for w in windows:
         a, b = max(w.start, start), min(w.end, end)
         if a < b:
-            out.setdefault(PART_OF.get(w.instrument, w.instrument), []).append([a, b])
+            out.setdefault(w.instrument, []).append([a, b])
     return {name: merge_intervals(periods) for name, periods in out.items()}
 
 
-def observing_together(
-    periods: dict[str, list], start: datetime, end: datetime
-) -> tuple[int, float, list]:
-    """The most instruments observing at once for at least half the flare.
-
-    Returns how many, the fraction of the flare that lasted, and when it was.
-    """
+def all_at_once(periods: dict[str, list]) -> list:
+    """When every one of these instruments was observing."""
     times = sorted({t for spans in periods.values() for span in spans for t in span})
-    counted = [
-        (a, b, sum(any(s <= a and b <= e for s, e in spans) for spans in periods.values()))
+    return merge_intervals(
+        [a, b]
         for a, b in pairwise(times)
-    ]
-    for number in range(len(periods), 0, -1):
-        spans = merge_intervals([[a, b] for a, b, n in counted if n >= number])
-        share = sum((b - a for a, b in spans), timedelta(0)) / (end - start)
-        if share >= 0.5:
-            return number, share, spans
-    return 0, 0.0, []
+        if all(any(s <= a and b <= e for s, e in spans) for spans in periods.values())
+    )
