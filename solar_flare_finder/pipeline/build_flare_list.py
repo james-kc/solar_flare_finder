@@ -14,7 +14,7 @@ from sqlalchemy import delete, func, select
 from sunpy.coordinates import sun
 
 from solar_flare_finder.instruments.sources import fetch, listing
-from solar_flare_finder.storage.models import Flare, Observation, ObservationWindow
+from solar_flare_finder.storage.models import Flare, Observation, ObservationWindow, Ranking
 
 GOES = "https://data.ngdc.noaa.gov/platforms/solar-space-observing-satellites/goes"
 REPORT = f"{GOES}/multi/l2/data/xrsf-l2-flrpt_science/csv/"
@@ -223,7 +223,7 @@ def update_positions(session, start: datetime, end: datetime) -> int:
 
 def forget_observations(session, flare_id: int) -> None:
     """Clear a flare's results, so the next update works them out again."""
-    for table in (Observation, ObservationWindow):
+    for table in (Observation, ObservationWindow, Ranking):
         session.execute(delete(table).where(table.flare_id == flare_id))
 
 

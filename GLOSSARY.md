@@ -12,6 +12,14 @@ _Avoid_: Detected, seen
 An instrument that takes separate images, so the share of the flare it covered is not meaningful.
 _Avoid_: Imager (AIA is an imager, but is treated as continuous)
 
+**Observing together**:
+Taking data at the same moment, with the flare in view. EVE's parts count as one instrument, and a snapshot instrument counts for as long as its images are no more than two minutes apart.
+_Avoid_: Simultaneous coverage, overlap
+
+**Best observed**:
+The order of flares by the most instruments observing together for at least half the flare, then by how much of the flare that lasted, then stronger and more recent flares first. An unknown result makes the number "at least", and flares that are not checked yet have no place in the order.
+_Avoid_: Score, quality
+
 **Viewpoint**:
 The place an instrument sees the Sun from. Most are near Earth; an instrument elsewhere can only observe flares on the side of the Sun facing it.
 

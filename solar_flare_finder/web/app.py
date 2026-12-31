@@ -17,17 +17,20 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.datastructures import MutableHeaders
 
+from solar_flare_finder.core.constants import PART_OF
+from solar_flare_finder.core.matching import by_instrument, flare_period, observing_together
 from solar_flare_finder.core.utils import now
 from solar_flare_finder.instruments import INSTRUMENTS, MISSIONS
 from solar_flare_finder.pipeline import light_curves
 from solar_flare_finder.storage.db import open_database
-from solar_flare_finder.storage.models import Flare, UpdateRun
+from solar_flare_finder.storage.models import Flare, Ranking, UpdateRun
 
-from .filters import Search, count, count_unplaced, csv_lines, find
+from .filters import Search, best, count, count_unplaced, csv_lines, find
 from .schemas import FlareDetail, FlarePage, InstrumentOut, LightCurvesOut
 
 HERE = Path(__file__).parent
 PAGE_SIZE = 50
+TOP = 20
 STALE = timedelta(days=2)
 # Each download uses about 100 MB of memory and one of the threads that serve pages.
 downloads = BoundedSemaphore(2)
@@ -278,6 +281,71 @@ def search_page(request: Request, session: Db, page: PageNumber = 1):
     )
 
 
+def ranked(flare: Flare) -> dict:
+    """What the best observed pages say about a flare. Places are percentages of its duration."""
+    row = {"flare": flare, "together": 0, "periods": [], "lines": {}, "peak": None}
+    # A result that is missing could only raise the number.
+    row["at_least"] = not {"unknown", "not checked yet"}.isdisjoint(
+        states(flare, list(INSTRUMENTS)).values()
+    )
+    period = flare_period(flare.flare_start, flare.flare_peak, flare.flare_end)
+    if not period:
+        return row
+    start, end = period
+
+    def place(a, b):
+        left, width = (a - start) / (end - start), (b - a) / (end - start)
+        return {"left": round(100 * left, 2), "width": round(100 * width, 2)}
+
+    observing = by_instrument(flare.windows, start, end)
+    together, share, spans = observing_together(observing, start, end)
+    order = dict.fromkeys(PART_OF.get(code, code) for code in INSTRUMENTS)
+    return row | {
+        "together": together,
+        "share": share,
+        "minutes": (end - start) / timedelta(minutes=1),
+        "periods": [place(*s) for s in spans],
+        "lines": {n: [place(*s) for s in observing[n]] for n in order if n in observing},
+        "peak": place(flare.flare_peak, flare.flare_peak)["left"],
+    }
+
+
+def best_page(request: Request, session: Session, detailed: bool, page: int | None = None):
+    """The top flares, or a page of the whole order."""
+    checked = session.scalar(select(func.count()).select_from(Ranking))
+    pages = max(1, -(-checked // PAGE_SIZE))
+    page = page and min(page, pages)
+    first = (page - 1) * PAGE_SIZE if page else 0
+    flares = best(session, first, PAGE_SIZE) if page else best(session, 0, TOP, strong=True)
+    query = "detailed=1" if detailed else ""
+    return templates.TemplateResponse(
+        request,
+        "best.html",
+        {
+            "rows": [ranked(flare) for flare in flares],
+            "first": first,
+            "detailed": detailed,
+            "page": page,
+            "pages": pages,
+            "query": query,
+            "hidden": parse_qsl(query),
+            "top": TOP,
+            "checked": checked,
+            "total": session.scalar(select(func.count()).select_from(Flare)),
+        },
+    )
+
+
+@app.get("/best", response_class=HTMLResponse, include_in_schema=False)
+def best_top(request: Request, session: Db, detailed: bool = False):
+    return best_page(request, session, detailed)
+
+
+@app.get("/best/all", response_class=HTMLResponse, include_in_schema=False)
+def best_all(request: Request, session: Db, detailed: bool = False, page: PageNumber = 1):
+    return best_page(request, session, detailed, page)
+
+
 @app.get("/flares/{flare_id}", response_class=HTMLResponse, include_in_schema=False)
 def flare_page(request: Request, session: Db, flare_id: int):
     flare = get_flare(session, flare_id)
@@ -307,6 +375,7 @@ def flare_page(request: Request, session: Db, flare_id: int):
         came_from = urlsplit(request.headers.get("referer", ""))
     except ValueError:  # not a real address
         came_from = urlsplit("")
+    back = came_from.path if came_from.path in ("/best", "/best/all") else "/"
     return templates.TemplateResponse(
         request,
         "flare.html",
@@ -317,7 +386,8 @@ def flare_page(request: Request, session: Db, flare_id: int):
             "images": images,
             "whole": place(flare.flare_start, flare.flare_end or flare.flare_peak),
             "marks": [place(t) for t in times if t],
-            "search": came_from.query if came_from.path == "/" else "",
+            "back": back,
+            "search": came_from.query if came_from.path == back else "",
         },
         # The way back is different for each visitor, so a proxy must not share the page.
         headers={"Cache-Control": "private, no-cache"},

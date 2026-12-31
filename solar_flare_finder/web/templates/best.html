@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "pages.html" import page_links with context %}
+{% block title %}{{ "All flares ranked" if page else "Best observed flares" }} – Solar Flare Finder{% endblock %}
+{% block main %}
+{% macro at(p) %}style="left:{{ p.left }}%;width:{{ p.width }}%"{% endmacro %}
+{% macro minutes(n) %}{{ "<1" if 0 < n < 1 else n | round | int }}{% endmacro %}
+{% set address = "/best/all" if page else "/best" %}
+<div class="intro">
+  <h1>{{ "All flares ranked" if page else "Best observed flares" }}</h1>
+  <p>Ranked by how many instruments were observing together for at least half the flare, then by how much of the flare that lasted.</p>
+  {% if page %}<p class="note">Every class of flare is included. <a href="/best{% if detailed %}?detailed=1{% endif %}">See the top {{ top }}</a></p>
+  {% else %}<p class="note">This top {{ top }} only includes C class and above. <a href="/best/all{% if detailed %}?detailed=1{% endif %}">See all flares ranked</a></p>{% endif %}
+</div>
+{% if rows %}
+<div class="view" id="results">
+  <p class="note key" aria-hidden="true">
+    {% if detailed %}<span><i class="swatch shade"></i> the number shown, observing at once</span> <span><i class="swatch line"></i> one instrument observing</span> <span><i class="swatch dots"></i> the flare's peak</span>
+    {% else %}<span><i class="swatch"></i> the number shown, observing at once</span> <span><i class="swatch pale"></i> fewer observing</span> <span><i class="marker"></i> the flare's peak</span>{% endif %}
+  </p>
+  {% set link = {} if detailed else {"detailed": 1} %}
+  {% if page and page > 1 %}{% set _ = link.update(page=page) %}{% endif %}
+  <a class="switch" href="{{ address }}{% if link %}?{{ link | urlencode }}{% endif %}">{{ "Simple view" if detailed else "Detailed view" }}</a>
+</div>
+{% if page %}{{ page_links("Pages", address) }}{% endif %}
+<div class="sheet">
+<table class="best">
+  <thead><tr><th scope="col"><span aria-hidden="true">#</span><span class="hidden">Rank</span></th><th scope="col">Peak (UTC)</th><th scope="col">Class</th><th scope="col">Instruments</th><th scope="col">Time together</th><th scope="col">From the start to the end of the flare</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+  {% set flare = row.flare %}
+  <tr>
+    <td class="rank">{{ "{:,}".format(first + loop.index) }}</td>
+    <th scope="row"><a href="/flares/{{ flare.id }}">{{ flare.flare_peak.strftime("%Y-%m-%d %H:%M") }}</a></th>
+    <td class="class"><span class="badge {{ flare.class_letter }}">{{ flare.class_ }}</span></td>
+    {% if row.together %}
+    <td>{% if row.at_least %}<small>at least</small> {% endif %}<b>{{ row.together }}</b> {{ "instrument" if row.together == 1 else "together" }}</td>
+    <td>{{ minutes(row.share * row.minutes) }} of {{ minutes(row.minutes) }} min <small>({{ "{:.0f}%".format(100 * row.share) }})</small></td>
+    {% else %}<td colspan="2"><small>{{ "unknown" if row.at_least else "none for half the flare" }}</small></td>{% endif %}
+    <td class="when">
+    {% if row.lines and detailed %}
+      <div class="lanes">
+        <div class="behind" aria-hidden="true">{% for p in row.periods %}<i {{ at(p) }}></i>{% endfor %}</div>
+        {% for name, periods in row.lines.items() %}<div class="lane">{{ name }} <div aria-hidden="true">{% for p in periods %}<i {{ at(p) }}></i>{% endfor %}</div></div>{% endfor %}
+        <div class="behind" aria-hidden="true"><u style="left:{{ row.peak }}%"></u></div>
+      </div>
+    {% elif row.lines %}
+      {% set widest = row.periods | map(attribute="width") | max if row.periods else 0 %}
+      <div class="strip" aria-hidden="true"><div>{% for p in row.periods %}<i {{ at(p) }}>{% if p.width == widest and widest > 25 %}{{ row.together }} {{ "instrument" if row.together == 1 else "together" }}{% endif %}</i>{% endfor %}</div><u class="marker" style="left:{{ row.peak }}%"></u></div>
+      <div class="names">{% for name in row.lines %}<span>{{ name }}</span> {% endfor %}</div>
+    {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if page %}{{ page_links("Pages, below the results", address) }}{% endif %}
+{% else %}<p>No flares have been ranked yet. The ranking is filled in by the daily update.</p>{% endif %}
+<p class="note">{{ "{:,}".format(checked) }} of {{ "{:,}".format(total) }} flares have been checked so far, so this ranking will change. Most of the instruments were operating together between 2010 and 2018, so flares from those years tend to rank highest. EVE counts as one instrument. “At least” means that the result for another instrument is unknown or not checked yet. <a href="/about">About the data</a></p>
+{% endblock %}

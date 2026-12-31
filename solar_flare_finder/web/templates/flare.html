@@ -7,7 +7,7 @@
 {% macro clock(time) %}{% if time.date() != flare.flare_peak.date() %}{{ time.strftime("%Y-%m-%d ") }}{% endif %}{{ time.strftime("%H:%M") }}{% endmacro %}
 {% macro period(p) %}{% set start = clock(p.start) %}{% set end = p.end.strftime("%H:%M") if p.end.date() == p.start.date() else clock(p.end) %}<span>{{ start }}{% if not start.endswith(end) %} to {{ end }}{% endif %}</span>{% endmacro %}
 {% macro yes(value) %}{{ "–" if value is none else "yes" if value else "no" }}{% endmacro %}
-<p class="back"><a href="/{% if search %}?{{ search }}{% endif %}">Back to {{ "results" if search else "search" }}</a></p>
+<p class="back"><a href="{{ back }}{% if search %}?{{ search }}{% endif %}">Back to {{ "best observed" if back != "/" else "results" if search else "search" }}</a></p>
 <div class="title">
   <div>
     <h1><span class="badge {{ flare.class_letter }}">{{ flare.class_ }}</span> <span class="hidden">flare,</span> {{ flare.flare_peak.strftime("%-d %B %Y") }}</h1>

@@ -42,6 +42,7 @@ Typical contents include:
 
 - Flare classification logic (GOES classes, ordering)
 - Matching: whether an instrument observed a flare, and how much of it
+- How many instruments were observing a flare together
 - Time window logic (rise, peak, decay)
 - Domain-level constants and metadata
 

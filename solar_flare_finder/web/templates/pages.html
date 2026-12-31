@@ -1,0 +1,24 @@
+{# Import with context: it uses page, pages, query and hidden. #}
+{% macro page_links(label, address) %}
+{% if pages > 1 %}
+<div class="pages">
+  <nav aria-label="{{ label }}">
+    {% if page > 1 %}<a class="previous" href="{{ address }}?{{ query }}&page={{ page - 1 }}#results">Previous</a>{% endif %}
+    {% set shown = [1, page - 1, page, page + 1, pages] | select("ge", 1) | select("le", pages) | unique | list %}
+    {% for n in shown %}
+    {% if not loop.first and n > loop.previtem + 1 %}<span class="number">…</span>{% endif %}
+    <a class="number" href="{{ address }}?{{ query }}&page={{ n }}#results"{% if n == page %} aria-current="page"{% endif %}>{{ "{:,}".format(n) }}</a>
+    {% endfor %}
+    <span class="place"><span class="hidden">Page </span>{{ "{:,}".format(page) }} of {{ "{:,}".format(pages) }}</span>
+    {% if page < pages %}<a class="next" href="{{ address }}?{{ query }}&page={{ page + 1 }}#results">Next</a>{% endif %}
+  </nav>
+  {% if pages > 5 %}
+  <form method="get" action="{{ address }}#results">
+    {% for name, value in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <label>Go to page <input type="number" name="page" min="1" max="{{ pages }}" required></label>
+    <button>Go</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+{% endmacro %}

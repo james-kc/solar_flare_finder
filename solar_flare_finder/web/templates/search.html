@@ -1,33 +1,11 @@
 {% extends "base.html" %}
 {% from "images.html" import image_count %}
+{% from "pages.html" import page_links with context %}
 {% block main %}
 {% macro shade(f) %}{{ 30 if f is none else 12 if f < 0.2 else 24 if f < 0.4 else 38 if f < 0.6 else 52 if f < 0.8 else 88 if f < 0.95 else 100 }}{% endmacro %}
 {% macro heading(key, rows=1, kind="") %}
 {% set label, link, direction = headings[key] %}
 <th scope="col"{% if kind %} class="{{ kind }}"{% endif %}{% if rows > 1 %} rowspan="{{ rows }}"{% endif %}{% if direction %} aria-sort="{{ direction }}"{% endif %}><a class="sort" href="/?{{ link }}#results">{{ label }}<span aria-hidden="true">{{ {"descending": "↓", "ascending": "↑"}.get(direction, "") }}</span></a></th>
-{% endmacro %}
-{% macro page_links(label) %}
-{% if pages > 1 %}
-<div class="pages">
-  <nav aria-label="{{ label }}">
-    {% if page > 1 %}<a class="previous" href="/?{{ query }}&page={{ page - 1 }}#results">Previous</a>{% endif %}
-    {% set shown = [1, page - 1, page, page + 1, pages] | select("ge", 1) | select("le", pages) | unique | list %}
-    {% for n in shown %}
-    {% if not loop.first and n > loop.previtem + 1 %}<span class="number">…</span>{% endif %}
-    <a class="number" href="/?{{ query }}&page={{ n }}#results"{% if n == page %} aria-current="page"{% endif %}>{{ "{:,}".format(n) }}</a>
-    {% endfor %}
-    <span class="place"><span class="hidden">Page </span>{{ "{:,}".format(page) }} of {{ "{:,}".format(pages) }}</span>
-    {% if page < pages %}<a class="next" href="/?{{ query }}&page={{ page + 1 }}#results">Next</a>{% endif %}
-  </nav>
-  {% if pages > 5 %}
-  <form method="get" action="/#results">
-    {% for name, value in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
-    <label>Go to page <input type="number" name="page" min="1" max="{{ pages }}" required></label>
-    <button>Go</button>
-  </form>
-  {% endif %}
-</div>
-{% endif %}
 {% endmacro %}
 <div class="hero">
   <h1>Find solar flares seen by several instruments at once</h1>
@@ -88,7 +66,7 @@
 </div>
 {% if unplaced %}<p class="note unplaced">{{ "{:,}".format(unplaced) }} more flare{{ " matches" if unplaced == 1 else "s match" }} your other filters but {{ "has" if unplaced == 1 else "have" }} no known position.</p>{% endif %}
 {% if flares %}
-{{ page_links("Pages") }}
+{{ page_links("Pages", "/") }}
 {% if not missions %}<p class="note">No instrument listed here was operating during these flares.</p>{% endif %}
 {% set rows = 2 if opened else 1 %}
 <div class="sheet">
@@ -127,7 +105,7 @@
   <span>{% for f, n in [(12, 15), (38, 50)] %}<span class="v yes" style="--shade:{{ f }}%">{{ n }}%</span> {% endfor %}<span class="v yes deep" style="--shade:100%">100%</span> share of the flare covered</span>
   <span><b>12</b> images taken</span> <span><b>yes</b> observed, but no number of images</span> <span><b>–</b> not observed</span> <span><b>?</b> unknown</span> <span><b>…</b> not checked yet</span> <span>blank: not operating</span>
   {% if missions | rejectattr("open") | list %}<span class="counts"><b>3 of 5</b> instruments observed it, with a bar or symbol for each</span>{% endif %}</p>{% endif %}
-{{ page_links("Pages, below the results") }}
+{{ page_links("Pages, below the results", "/") }}
 {% else %}<p>No flares match. Try fewer instruments, a lower class or a longer period.</p>{% endif %}
 {% endif %}
 </section>

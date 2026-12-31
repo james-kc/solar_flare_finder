@@ -8,6 +8,8 @@ EIT comes from the [monthly image lists](https://sohoftp.nascom.nasa.gov/sdb/soh
 
 "Observed" means the instrument was taking data during the flare with the flare in its field of view. It does not mean the data contains a usable signal. The website's "About the data" page explains the sources and limits.
 
+The "Best observed" page ranks flares by how many instruments were observing at the same time for at least half the flare. The ranking is updated with each result. In a database from before the page existed, the next daily update fills it in.
+
 ## Try it
 
 Needs Python 3.11 or later.

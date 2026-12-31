@@ -11,7 +11,7 @@ from sqlalchemy.orm import selectinload
 from solar_flare_finder.core.constants import FLARE_CLASS_MIN_FLUX
 from solar_flare_finder.core.observation import NOT_OBSERVED, OBSERVED
 from solar_flare_finder.instruments import INSTRUMENTS
-from solar_flare_finder.storage.models import Flare, Observation
+from solar_flare_finder.storage.models import Flare, Observation, Ranking
 
 # An HTML form sends an empty string for a field that was left blank.
 Blank = BeforeValidator(lambda v: None if v == "" else v)
@@ -172,6 +172,18 @@ def find(session, search: Search, page: int, size: int) -> list[Flare]:
     query = search.apply(select(Flare)).options(selectinload(Flare.observations))
     query = search.order(query, default="-peak")
     return session.scalars(query.offset((page - 1) * size).limit(size)).all()
+
+
+def best(session, first: int, size: int, strong: bool = False) -> list[Flare]:
+    """Flares in the best observed order. With strong, only C class and above."""
+    query = select(Flare).join(Ranking, Ranking.flare_id == Flare.id)
+    if strong:
+        query = query.where(Flare.class_letter.in_(("C", "M", "X")))
+    query = query.order_by(
+        Ranking.together.desc(), Ranking.share.desc(), Flare.peak_flux.desc(),
+        Flare.flare_peak.desc(), Flare.id.desc(),
+    ).options(selectinload(Flare.observations), selectinload(Flare.windows))  # fmt: skip
+    return session.scalars(query.offset(first).limit(size)).all()
 
 
 class _Echo:
