@@ -9,7 +9,7 @@ Instrument results cover only a few periods. Other flares say "not checked yet".
 On the live server, once the version with the slow backfill is installed:
 
 1. Copy `deploy/solar-flare-finder-backfill.service` to `/etc/systemd/system`.
-2. After a daily update has finished, run `systemctl enable --now solar-flare-finder-backfill`. It takes about 7 to 8 days and downloads about 120 GB, which is not kept. The README explains what it does.
+2. After a daily update has finished, run `systemctl enable --now solar-flare-finder-backfill`. It takes about 10 to 11 days and downloads about 120 GB, which is not kept. The README explains what it does.
 3. Point an uptime monitor at `/health/backfill` on the server's local address. If it fails, start the backfill again later to fill the gaps.
 
 It does not wait for LMSAL, who supply the HEK positions and the EIS, IRIS and SOT/SP records. Still email hek_support@lmsal.com about it: the first email, on 2026-12-27, could not be delivered. If they object, stop the backfill.

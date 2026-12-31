@@ -29,9 +29,10 @@ USER_AGENT = "solar-flare-finder (+https://github.com/james-kc/solar_flare_finde
 
 
 # Seconds to wait after a server's reply in a long load. No archive here publishes a limit, so
-# these keep each one below six requests a minute, and LMSAL below one.
+# these keep each one below six requests a minute, and LMSAL and LASP below one. LASP refused
+# a load (429) that waited 10 seconds.
 PAUSE = 10
-LONGER_PAUSES = {"www.lmsal.com": 60}
+LONGER_PAUSES = {"www.lmsal.com": 60, "lasp.colorado.edu": 60}
 
 
 REFUSED = (403, 429)
