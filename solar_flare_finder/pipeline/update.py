@@ -108,13 +108,20 @@ def rank(session, flares: list[Flare]) -> None:
         session.merge(Ranking(flare_id=f.id, together=together, share=share))
 
 
-def rank_missing(session) -> None:
-    """Rank flares whose results were stored before there was a ranking."""
-    ranked = select(Ranking.flare_id)
-    query = select(Flare).where(Flare.observations.any(), Flare.id.not_in(ranked))
-    while flares := session.scalars(query.limit(RANK_BATCH)).all():
-        rank(session, flares)
+def rank_all(session) -> None:
+    """Rank every checked flare again.
+
+    A backfill that started with an older version stores results without ranking them.
+    """
+    checked = select(Observation.flare_id).distinct()
+    session.execute(delete(Ranking).where(Ranking.flare_id.not_in(checked)))
+    ids = session.scalars(checked).all()
+    for i in range(0, len(ids), RANK_BATCH):
+        batch = ids[i : i + RANK_BATCH]
+        rank(session, session.scalars(select(Flare).where(Flare.id.in_(batch))).all())
         session.commit()
+        session.expunge_all()  # or all of them would stay in memory
+    session.commit()
 
 
 def observe(session, instrument: Instrument, flares: list[Flare]) -> None:
@@ -286,7 +293,7 @@ def update(sessions) -> None:
     with recorded(sessions, "POSITIONS"), sessions() as session:
         log.info("%d new positions", update_positions(session, end - RECHECK, end))
     with recorded(sessions, "RANKING"), sessions() as session:
-        rank_missing(session)
+        rank_all(session)
     for code, instrument in INSTRUMENTS.items():
         with recorded(sessions, code):
             update_instrument(sessions, instrument, end - RECHECK, end, refresh=True)

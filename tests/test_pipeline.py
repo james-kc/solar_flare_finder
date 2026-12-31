@@ -102,15 +102,18 @@ def test_ranking_follows_the_results(sessions):
     assert rankings(sessions) == [(0, 0)]
 
 
-def test_older_results_are_ranked_once(sessions, monkeypatch):
+def test_daily_ranking_corrects_every_flare(sessions, monkeypatch):
     monkeypatch.setattr(update, "RANK_BATCH", 1)
     save(sessions, row(), row(id=201311090621), row(id=201311090622, flare_end=None))
     run(sessions, Fake())
     with sessions() as session:
         session.execute(delete(Ranking))
+        session.add(Ranking(flare_id=201311090620, together=0, share=0))  # out of date
+        session.add(Flare(**row(id=1)))  # not checked, but ranked
+        session.flush()
+        session.add(Ranking(flare_id=1, together=5, share=1))
         session.commit()
-        update.rank_missing(session)
-        update.rank_missing(session)
+        update.rank_all(session)
     assert sorted(rankings(sessions)) == [(0, 0), (1, 0.75), (1, 0.75)]
 
 
