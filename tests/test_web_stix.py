@@ -147,16 +147,18 @@ def test_the_recheck_marker_is_shown_nowhere_and_rhessi_note_stays_rhessi():
 
 def test_the_table_and_key_show_hidden_from_stix_with_words_for_screen_readers():
     page = client.get(f"/?start={HIDDEN_DAY}&end={HIDDEN_DAY}&sort=-peak").text
-    assert (
-        '<span class="v stix-hidden">hidden<span class="hidden"> from STIX</span></span>' in page
-    )
+    assert '<span class="v stix-hidden">hidden<span class="hidden"> from STIX</span></span>' in page
     key = client.get("/?start=2024-03-01&end=2024-03-03").text
-    assert '<span class="v stix-hidden">hidden</span> behind the Sun as seen from Solar Orbiter' in key
+    assert (
+        '<span class="v stix-hidden">hidden</span> behind the Sun as seen from Solar Orbiter' in key
+    )
 
 
 def test_api_csv_and_flare_page_use_hidden_and_never_a_share():
     (stix,) = [
-        o for o in client.get("/api/flares/9004").json()["observations"] if o["instrument"] == "STIX"
+        o
+        for o in client.get("/api/flares/9004").json()["observations"]
+        if o["instrument"] == "STIX"
     ]
     assert stix["status"] == "hidden" and stix["frac_obs"] is None
     header, *rows = client.get(f"/flares.csv?start={HIDDEN_DAY}&end={HIDDEN_DAY}").text.splitlines()
