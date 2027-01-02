@@ -48,6 +48,43 @@ def test_filters():
     assert total("observed_by=IRIS&observed_by=EIS") == 0
 
 
+def test_rise_coverage():
+    ends = PEAK - timedelta(minutes=12), PEAK, PEAK + timedelta(minutes=9)
+    # 21 was seen only in its fall. 22 was seen in its rise by IRIS and XRT.
+    results = {
+        21: (dict(frac_obs=0.4, frac_obs_rise=0.0), dict(observed_rise=False)),
+        22: (dict(frac_obs=0.4, frac_obs_rise=0.5), dict(observed_rise=True)),
+    }
+    try:
+        with sessions() as session:
+            for id, (iris, xrt) in results.items():
+                session.add(Flare(**flare_row(id, *ends, "M2.0", 2e-5)))
+                session.flush()
+                session.add(Observation(flare_id=id, instrument="IRIS", status="observed", **iris))
+                session.add(Observation(flare_id=id, instrument="XRT", status="observed", **xrt))
+            session.commit()
+        both = "observed_by=IRIS&observed_by=XRT"
+        # The fixture's flares 1 and 2 have no rise results, so they are left out once it is set.
+        assert order(both)[:2] == [22, 21] and 21 in order(f"{both}&min_rise_coverage=0")
+        assert order(f"{both}&min_rise_coverage=0") == order(both)
+        assert order(f"{both}&min_rise_coverage=") == order(both)
+        assert order(f"{both}&min_rise_coverage=1") == [22]
+        assert order("observed_by=IRIS&min_rise_coverage=50") == [22]
+        assert order("observed_by=IRIS&min_rise_coverage=51") == []
+        assert order("observed_by=XRT&min_rise_coverage=100") == [22]
+        assert order(f"{both}&min_rise_coverage=1&min_coverage=90") == []
+        assert "\n22," in client.get(f"/flares.csv?{both}&min_rise_coverage=1").text
+        assert "\n21," not in client.get(f"/flares.csv?{both}&min_rise_coverage=1").text
+        page = client.get(f"/?{both}&min_rise_coverage=1").text
+        assert 'value="1"' in page and "min_rise_coverage=1" in page  # sort links keep it
+        assert client.get("/?min_rise_coverage=101").status_code == 422
+    finally:
+        with sessions() as session:
+            for id in results:
+                session.delete(session.get(Flare, id))
+            session.commit()
+
+
 @pytest.mark.parametrize(
     "query",
     ["min_class=Q1", "min_class=Mx", "observed_by=HST", "start=x", "position=x", "end=9999-12-31"],
