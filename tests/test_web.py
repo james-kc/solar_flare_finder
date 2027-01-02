@@ -683,6 +683,13 @@ def test_shared_minutes():
         # One instrument: ignored, and the form says so
         assert ids("observed_by=IRIS&shared_minutes=100") == {101, 102, 103}
         assert "so it is ignored" in client.get("/?observed_by=IRIS&shared_minutes=100").text
+        # Out-of-range and non-finite values are refused, not crashes
+        for bad in ("inf", "1e300", "nan", "-1", "1441"):
+            assert client.get(f"/api/flares?{both}&shared_minutes={bad}").status_code == 422
+            assert client.get(f"/?{both}&shared_minutes={bad}").status_code == 422
+        # Fractions are accepted, and the form takes them too
+        assert ids(f"{both}&shared_minutes=4.5") == set()
+        assert 'step="any"' in client.get("/").text
         # The note about unknown positions counts only flares that pass the shared time too
         page = client.get(f"/?{both}&shared_minutes=4&position=centre").text
         assert "1 more flare matches your other filters" in page

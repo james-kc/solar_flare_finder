@@ -91,6 +91,8 @@ class Search(BaseModel):
     shared_minutes: Annotated[float, BeforeValidator(lambda v: 0 if v == "" else v)] = Field(
         0,
         ge=0,
+        le=1440,  # a day. The longest flare in the database lasts 238 minutes.
+        allow_inf_nan=False,
         description="Least minutes that every chosen instrument was observing at the same time. "
         "Needs two or more instruments, otherwise it is ignored. Gaps under two minutes count as "
         "observing. XRT, SOT and EIT count each image from a minute before it to a minute after.",
