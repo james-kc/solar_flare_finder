@@ -48,6 +48,30 @@
 <p class="note"><span class="mouse">Drag across the graph to zoom in: sideways for time, up or down for intensity, or diagonally for both. Double-click to go back.</span><span class="touch">Pinch the graph to zoom in, then drag with one finger to move around. Tap to read values. Double-tap to go back.</span></p>
 <p class="note">Each curve runs from its lowest value (0) to its highest (1) in this period, so compare their timing, not their brightness. Sudden jumps in the RHESSI curve are often its attenuators moving, not the flare. <a href="/api/flares/{{ flare.id }}/lightcurve">Measured values as JSON</a></p>
 <script src="{{ static('light_curves.js') }}" defer></script>
+{% set slit_states = states(flare, ["IRIS", "EIS"]) %}
+{% if "observed" in slit_states.values() %}
+<h2>Raster and slit</h2>
+<p class="note">The raster is the area that the spectrograph scanned. Its distance is from the flare’s position to the nearest edge of the raster. Ribbons are longer than one point, so a raster can cross a ribbon even when it is further away. A distance of 0 means the flare’s position lies inside the raster. For EIS, the archive cannot always tell a scan from a wide slot, so its mode can be unknown.</p>
+<div class="slits">
+  {% for code in ["IRIS", "EIS"] %}
+  {% set o = results.get(code) %}
+  <section class="slit" aria-labelledby="slit-{{ code }}">
+    <h3 id="slit-{{ code }}">{{ code }}</h3>
+    {% if slit_states[code] != "observed" %}<p>{{ slit_states[code] }}</p>
+    {% else %}
+    <dl>
+      <div><dt>Distance from the flare</dt><dd>{% if o.slit_checked is none %}<span class="unloaded">not loaded yet</span>{% elif o.slit_distance is none %}unknown{% elif o.slit_distance == 0 %}inside the raster{% elif o.slit_distance < 1 %}less than 1″ away{% else %}{{ "{:.0f}".format(o.slit_distance) }}″ away{% endif %}</dd></div>
+      <div><dt>Mode</dt><dd>{% if o.slit_checked is none %}<span class="unloaded">not loaded yet</span>{% elif o.slit_mode is none %}unknown{% elif o.slit_mode == "sit_and_stare" %}Sit-and-stare{% else %}Raster{% endif %}</dd></div>
+      <div><dt>{{ "Time per exposure" if code == "IRIS" and o.slit_mode == "sit_and_stare" else "Time per raster" }}</dt><dd>{% if o.slit_checked is none %}<span class="unloaded">not loaded yet</span>{% elif o.slit_seconds is none %}unknown{% else %}{{ "{:g}".format(o.slit_seconds | round(1)) }} s{% endif %}</dd></div>
+      <div><dt>Spectral lines</dt><dd>{% if o.slit_checked is none %}<span class="unloaded">not loaded yet</span>{% elif not o.slit_lines %}unknown{% elif o.slit_lines.count(", ") >= 4 %}<details><summary>{{ o.slit_lines.count(", ") + 1 }} lines</summary><ul class="lines">{% for line in o.slit_lines.split(", ") %}<li>{{ line }}</li>{% endfor %}</ul></details>{% else %}{{ o.slit_lines }}{% endif %}</dd></div>
+      {% if code == "EIS" %}<div><dt>Study</dt><dd>{% if o.slit_checked is none %}<span class="unloaded">not loaded yet</span>{% elif o.slit_study %}{{ o.slit_study }}{% else %}unknown{% endif %}</dd></div>{% endif %}
+      <div><dt>Observation</dt><dd>{% if safe_link(o.slit_url) %}<a href="{{ safe_link(o.slit_url) }}">{{ code }} observation page</a>{% elif o.slit_checked is none %}<span class="unloaded">not loaded yet</span>{% else %}unknown{% endif %}</dd></div>
+    </dl>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% endif %}
 {% if images %}
 <h2>When images were taken</h2>
 <dl class="images">

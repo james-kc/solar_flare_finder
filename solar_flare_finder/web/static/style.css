@@ -167,6 +167,20 @@ thead th { font-size: .85rem; font-weight: 500; color: var(--muted); } tbody th 
 .images { display: grid; gap: .4rem; margin-bottom: .75rem; } .images div { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: baseline; }
 .images dd { font-size: .95rem; } .images strong { font-weight: 500; background: var(--tint); border-radius: 4px; } .images span { white-space: nowrap; }
 summary { cursor: pointer; color: var(--accent); }
+/* Raster and slit: IRIS and EIS side by side on a computer, one above the other on a phone. */
+.slits { display: grid; gap: 1rem; margin-bottom: 1rem; }
+.slit { min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: .7rem .9rem; }
+.slit h3 { margin: 0 0 .35rem; font-size: 1rem; }
+.slit > p { margin: 0; color: var(--muted); }
+.slit dl { display: block; margin: 0; }
+.slit dl div { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr); gap: .1rem .7rem; padding: .3rem 0; border-top: 1px solid var(--line); }
+.slit dl div:first-child { border-top: 0; }
+.slit dt { font-size: .82rem; }
+.slit dd { font: .92rem/1.35 Plex, system-ui, sans-serif; overflow-wrap: anywhere; }
+.slit .unloaded { color: var(--faint); font-style: italic; }
+.lines { margin: .3rem 0 0; padding: 0; list-style: none; columns: 9rem; }
+@media (min-width: 54.01rem) { .slits { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 54rem) { .slit dl div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 
 @media (max-width: 74rem) {
   .columns { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-top: 1.5rem; }
