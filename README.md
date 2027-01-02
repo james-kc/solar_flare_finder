@@ -66,30 +66,26 @@ systemctl enable --now solar-flare-finder@web solar-flare-finder@daily solar-fla
 
 When the first daily update has finished, start the backfill with `systemctl enable --now solar-flare-finder-backfill`. Once you have turned it on, it continues after a reboot or a new version. `systemctl disable --now solar-flare-finder-backfill` turns it off. Watch it with `journalctl -fu solar-flare-finder-backfill`. To fill gaps, start it again with `systemctl start solar-flare-finder-backfill`. When nothing is missing, turn it off.
 
-It then looks at `main` every five minutes, and installs a new version once its tests have passed on GitHub. If the site does not work afterwards, it goes back to the previous version and waits for a newer one. See what it did with `journalctl -u solar-flare-finder-update`. It does not change the files in `/etc/systemd/system`, or add columns to the database: a version that needs a new column is undone until you [add it](#add-a-new-column-to-an-existing-database).
+It then looks at `main` every five minutes, and installs a new version once its tests have passed on GitHub. If the site does not work afterwards, it goes back to the previous version and waits for a newer one. See what it did with `journalctl -u solar-flare-finder-update`. It does not change the files in `/etc/systemd/system`. A new version adds its empty columns to the database itself. If it needs a column that may not be empty, it is undone until you [add it](#add-a-new-column-to-an-existing-database).
 
 ### Add a new column to an existing database
 
-A new version can need a column that an existing database does not have. Add it before you install that version, or the website will not work. The old version ignores it.
+When the website or the daily job starts, it adds any column that the new version needs and the database lacks. The new column is empty for the existing rows, which are otherwise unchanged. Nothing else in the database is changed.
 
-| Needed for | Table | Column |
-| --- | --- | --- |
-| Number of images | `instrument_observations` | `images INTEGER` |
-
-Back up the database first. This does both, and stops if the backup fails or already exists:
+A column that may not be empty cannot be added this way. Start-up then stops with an error that names the column, and the website does not start. Add it by hand first. Back up the database before any change to it:
 
 ```bash
 python3 - data/flares.db <<'END'
 import sqlite3, sys
 db = sqlite3.connect(sys.argv[1], timeout=60)
-db.execute("VACUUM INTO ?", (sys.argv[1] + ".before-images",))
-db.execute("ALTER TABLE instrument_observations ADD COLUMN images INTEGER")
+db.execute("VACUUM INTO ?", (sys.argv[1] + ".before-change",))
+db.execute("ALTER TABLE instrument_observations ADD COLUMN example INTEGER")  # the column that is missing
 END
 ```
 
 With Docker, start it with `docker compose -f docker/docker-compose.yml run --rm -T --entrypoint python daily - data/flares.db <<'END'` instead. Without Docker on a server, run it as the user that owns the database.
 
-Results stored before this show "yes" instead of a number until they are worked out again.
+Results stored before the images column was added show "yes" instead of a number until they are worked out again.
 
 ### Limits and updates
 
