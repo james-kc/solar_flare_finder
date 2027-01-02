@@ -27,7 +27,7 @@ from solar_flare_finder.storage.models import Flare, Observation
 DAY = datetime(2024, 3, 1, 12)
 HOUR = timedelta(hours=1)
 SAMPLE = Path(__file__).parent / "samples" / "stix_flarelist_sample.csv"
-NEAR_CENTRE = 1.8  # degrees: HEK's 30 arcsec at disk centre, as used in the margin
+NEAR_CENTRE = 2.98  # degrees: HEK's 50 arcsec at disk centre, as used in the margin
 
 
 def craft_at(lon, lat=0.0):
@@ -92,16 +92,16 @@ def test_a_flare_behind_the_sun_as_seen_from_the_spacecraft_is_hidden():
 
 
 def test_a_flare_just_past_the_limb_stays_unknown_because_its_error_could_put_it_there():
-    # The limb is 90 degrees away. The margin at disk centre is 3 x 1.8 + 0.5 = 5.9 degrees.
-    assert hidden_from_spacecraft((95.0, 0.0), (0.0, 0.0), NEAR_CENTRE) is False
-    assert hidden_from_spacecraft((97.0, 0.0), (0.0, 0.0), NEAR_CENTRE) is True
+    # The limb is 90 degrees away. The margin at disk centre is 3 x 2.98 + 0.5 = 9.45 degrees.
+    assert hidden_from_spacecraft((97.0, 0.0), (0.0, 0.0), NEAR_CENTRE) is False
+    assert hidden_from_spacecraft((101.0, 0.0), (0.0, 0.0), NEAR_CENTRE) is True
 
 
 def test_the_margin_grows_towards_the_limb_as_seen_from_earth():
-    # At 0.95 of the radius the same 30 arcsec is about 5.7 degrees, so 97 degrees is not enough.
-    where = arcsec_to_heliographic(DAY, 0.95 * 960.0, 0.0, 30.0)
-    assert where is not None and where[2] > 5.0
-    assert hidden_from_spacecraft((97.0, 0.0), (0.0, 0.0), where[2]) is False
+    # At 0.95 of the radius the same 50 arcsec is about 8.8 degrees, so 101 degrees is not enough.
+    where = arcsec_to_heliographic(DAY, 0.95 * 960.0, 0.0, 50.0)
+    assert where is not None and where[2] > 8.5
+    assert hidden_from_spacecraft((101.0, 0.0), (0.0, 0.0), where[2]) is False
 
 
 def test_a_flare_beyond_the_limb_as_seen_from_earth_has_no_heliographic_position():
@@ -129,7 +129,7 @@ def test_the_stonyhurst_longitude_of_listed_flares_matches_the_list():
     rows = [r for r in parse_list(SAMPLE.read_text()) if r.hpc_earth and r.hgs_lon is not None]
     compared = 0
     for row in rows:
-        where = arcsec_to_heliographic(row.peak, *row.hpc_earth, 30.0)
+        where = arcsec_to_heliographic(row.peak, *row.hpc_earth, 50.0)
         if where is None:  # the list gives a position just past our limb: unknown, as designed
             continue
         compared += 1

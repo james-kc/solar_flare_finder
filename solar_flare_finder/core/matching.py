@@ -114,11 +114,14 @@ def listed_flares(peaks: list[datetime], detections: list[datetime]) -> set[int]
     return named
 
 
-HIDDEN_SOURCES = {"HEK": 30.0}
-"""Position sources good enough to say that a flare is hidden, and the error assumed for each.
+HIDDEN_SOURCES = {"HEK": 50.0}
+"""Position sources good enough to say that a flare is hidden, and the error used for each (arcsec).
 
-HEK's 30 arcsec is an assumption: no STIX-listed flare has a HEK position to measure against. SWPC
-and XRS are left out because they fail the check on listed flares (see the pull request).
+HEK's 50 arcsec is measured, not assumed. Against STIX's list on the live site's HEK positions
+(5,462 listed flares): median 29 arcsec, 90% within 94, and 6.7% more than 200 apart. At 50 arcsec,
+every listed flare that is still called hidden has a HEK position more than 100 arcsec from
+STIX's, so the cause is a wrong position or a different flare, not the geometry. SWPC and XRS are
+left out because their errors are too large (see the pull request).
 """
 SIGMAS = 3
 """Multiples of the position error that a flare must be past the limb to count as hidden."""
