@@ -7,10 +7,11 @@ from .iris import IRIS
 from .rhessi import RHESSI
 from .sdo import AIA, HMI
 from .sdo_eve import ESP, MEGSA, MEGSB
+from .stix import STIX
 
 INSTRUMENTS = {
     cls.spec.code: cls()
-    for cls in (RHESSI, FERMI, AIA, HMI, MEGSA, MEGSB, ESP, EIS, XRT, SOT, IRIS, EIT)
+    for cls in (RHESSI, FERMI, STIX, AIA, HMI, MEGSA, MEGSB, ESP, EIS, XRT, SOT, IRIS, EIT)
 }
 
 # The codes of each mission's instruments, such as {"SDO": ["AIA", "HMI", ...]}

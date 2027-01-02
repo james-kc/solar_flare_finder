@@ -8,12 +8,24 @@ Which instruments were looking at each solar flare, and for how much of it.
 The instrument took data at some time between the flare's start and end, with the flare in its view. A single image is enough. It does not mean the data contains a usable signal.
 _Avoid_: Detected, seen
 
+**In the STIX flare list**:
+The STIX team's science flare list names this flare. The list shows detections, not observing time, so it gives no share of the flare. A flare that is not in the list is unknown, not not observed.
+_Avoid_: Observed by STIX, seen by STIX
+
+**Unknown**:
+The site cannot tell whether the instrument observed the flare, for example because its data has not been loaded or published.
+_Avoid_: Not observed, missing
+
+**Not observed**:
+The instrument was operating during the flare, its archive covers that time, and it took no data with the flare in its view.
+_Avoid_: Unknown
+
 **Snapshot instrument**:
 An instrument that takes separate images, so the share of the flare it covered is not meaningful.
 _Avoid_: Imager (AIA is an imager, but is treated as continuous)
 
 **Best observed**:
-The order of flares by how many instruments observed them, then stronger and more recent flares first. EVE's parts count separately. An unknown result makes the number "at least", and flares that are not checked yet have no place in the order.
+The order of flares by how many instruments observed them, then stronger and more recent flares first. EVE's parts count separately. An unknown result makes the number "at least", and flares that are not checked yet have no place in the order. STIX is not counted here, because its flare list shows detections, not observing time. A flare in STIX's list is marked as also in the list.
 _Avoid_: Score, quality
 
 **Viewpoint**:

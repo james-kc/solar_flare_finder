@@ -1,16 +1,19 @@
 {# On a phone, the mission's name is already beside an instrument that shares it. #}
 {% set label %}{% if code | upper != m.name | upper %}<span class="short">{{ code }}</span>{% endif %}{% endset -%}
 {% set o = found.get(code) -%}
+{# A long mission name needs the cell's room on a phone, so the cell takes the rest of the row. #}
+{% set cls = (["folded"] if not m.open else []) + (["solo"] if m.codes | length == 1 and m.name | length > 6 else []) -%}
 {% if state[code] == "not operating" -%}
 <td class="off{{ "" if m.open else " folded" }}">{{ label }}<span class="hidden">not operating</span></td>
 {%- else -%}
-<td{% if not m.open %} class="folded"{% endif %}>{{ label }}
+<td{% if cls %} class="{{ cls | join(" ") }}"{% endif %}>{{ label }}
 {%- if state[code] == "observed" %}
 {%- set f = o.frac_obs %}
 {%- set tone = shade(f) | int -%}
 <span class="v yes{{ ' deep' if tone > 60 }}" style="--shade:{{ tone }}%">{{ image_count(o) if f is none else "<1%" if f < 0.01 else "{:.0f}%".format(100 * f) }}</span>
 {%- elif state[code] == "not observed" %}<span class="v" title="Not observed">–</span>
-{%- elif state[code] == "unknown" %}<span class="v unknown" title="Unknown">?</span>
+{%- elif state[code] == "listed" %}<span class="v listed">listed<span class="hidden">, in the STIX flare list</span></span>
+{%- elif state[code] == "unknown" %}<span class="v unknown" title="Unknown">?<span class="hidden">unknown</span></span>
 {%- else %}<span class="v unknown" title="Not checked yet">…</span>
 {%- endif %}</td>
 {%- endif %}

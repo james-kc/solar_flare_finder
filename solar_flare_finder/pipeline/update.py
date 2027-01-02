@@ -5,10 +5,15 @@ from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, select
 
 from solar_flare_finder.core import SolarFlare
-from solar_flare_finder.core.matching import match
+from solar_flare_finder.core.matching import (
+    LIST_TOLERANCE,
+    flare_list_result,
+    listed_flares,
+    match,
+)
 from solar_flare_finder.core.observation import UNKNOWN, InstrumentObservation
 from solar_flare_finder.core.utils import now
 from solar_flare_finder.instruments import INSTRUMENTS
@@ -84,6 +89,8 @@ def store(session, flare: Flare, code: str, result: InstrumentObservation) -> No
 
 def observe(session, instrument: Instrument, flares: list[Flare]) -> None:
     """Store results for flares that peaked on the same day."""
+    if instrument.spec.detections_only:
+        return observe_list(session, instrument, flares)
     spec = instrument.spec
     start = min(f.flare_start for f in flares) - timedelta(minutes=1)
     end = max(f.flare_end or f.flare_peak for f in flares) + timedelta(minutes=1)
@@ -105,6 +112,46 @@ def observe(session, instrument: Instrument, flares: list[Flare]) -> None:
             result = InstrumentObservation(UNKNOWN)
         store(session, f, spec.code, result)
     session.commit()
+
+
+def observe_list(session, instrument: Instrument, flares: list[Flare]) -> None:
+    """Results from a flare list. Each detection names its closest flare peak, so a flare near the
+    edge of a batch needs the peaks and detections a little beyond it. Read that wide, the answer
+    is the same however the flares are split into batches."""
+    spec = instrument.spec
+    first = min(f.flare_peak for f in flares)
+    last = max(f.flare_peak for f in flares)
+    near = session.scalars(
+        select(Flare)
+        .where(Flare.flare_peak.between(first - 2 * LIST_TOLERANCE, last + 2 * LIST_TOLERANCE))
+        .order_by(Flare.flare_peak)
+    ).all()
+    listed = set()
+    if any(spec.operating(f.flare_peak) for f in flares):
+        try:
+            rows, _ = instrument.detections(first - LIST_TOLERANCE, last + LIST_TOLERANCE)
+        except NoData as e:
+            log.info("%s", e)  # every flare then stays unknown
+            rows = []
+        detections = [d.peak for d in rows if d.visible_from_earth is True]
+        listed = {near[i].id for i in listed_flares([f.flare_peak for f in near], detections)}
+    for f in flares:
+        store(session, f, spec.code, flare_list_result(f.flare_peak, spec, f.id in listed))
+    session.commit()
+
+
+def decided_until(session, code: str) -> datetime | None:
+    """The last day of the flare list that the unknown results were last checked against."""
+    run = session.get(UpdateRun, f"{code} list")
+    return run.last_success if run else None
+
+
+def settled(code: str, decided: datetime | None):
+    """Results that need no more work. For a flare list, an unknown after its last day is not."""
+    stale = Observation.status == UNKNOWN
+    if decided is not None:
+        stale = and_(stale, Flare.flare_peak > decided)
+    return and_(Observation.instrument == code, ~stale)
 
 
 def flares_between(start: datetime, end: datetime):
@@ -155,12 +202,24 @@ def months(start: datetime, end: datetime):
 
 
 def finished(session, start: datetime, end: datetime, codes: list[str]) -> bool:
-    """Whether every flare already has a result for each of these instruments."""
+    """Whether every flare already has a settled result for each of these instruments."""
     during = Flare.flare_peak.between(start, end)
-    flares = select(func.count()).select_from(Flare).where(during)
+    flares = session.scalar(select(func.count()).select_from(Flare).where(during))
     results = select(func.count()).select_from(Observation).join(Flare)
-    done = session.scalar(results.where(during, Observation.instrument.in_(codes)))
-    return done == session.scalar(flares) * len(codes)
+    for code in codes:
+        done = session.scalar(results.where(during, settled(code, decided_until(session, code))))
+        if done != flares:
+            return False
+    return True
+
+
+def mark_decided(sessions, code: str, until: datetime) -> None:
+    with sessions() as session:
+        run = session.get(UpdateRun, f"{code} list") or UpdateRun(source=f"{code} list")
+        run.last_attempt = run.last_success = until
+        run.error = None
+        session.add(run)
+        session.commit()
 
 
 def fill_in(
@@ -169,7 +228,7 @@ def fill_in(
     """One instrument's missing results for a month. Raises GiveUp when it is no use going on."""
     failures = []
     with sessions() as session:
-        missing = ~Flare.observations.any(Observation.instrument == code)
+        missing = ~Flare.observations.any(settled(code, decided_until(session, code)))
         flares = session.scalars(flares_between(start, end).where(missing))
         for day, group in by_day(flares).items():
             pace.answered.clear()
@@ -240,6 +299,13 @@ def backfill(
                         raise
             if not codes:
                 return
+        # A full pass checked every unknown flare list result up to the list's last day.
+        for code in codes:
+            spec = INSTRUMENTS[code].spec
+            if spec.detections_only and start <= spec.operational_start:
+                covered = INSTRUMENTS[code].covered_until()
+                if end >= covered:
+                    mark_decided(sessions, code, covered)
 
 
 def update(sessions) -> None:

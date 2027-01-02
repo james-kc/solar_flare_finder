@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from starlette.datastructures import MutableHeaders
 
 from solar_flare_finder.core.matching import all_at_once, by_instrument, flare_period
+from solar_flare_finder.core.observation import LISTED
 from solar_flare_finder.core.utils import now
 from solar_flare_finder.instruments import INSTRUMENTS, MISSIONS
 from solar_flare_finder.pipeline import light_curves
@@ -282,12 +283,14 @@ def search_page(request: Request, session: Db, page: PageNumber = 1):
 
 def ranked(flare: Flare) -> dict:
     """What the best observed pages say about a flare. Places are percentages of its duration."""
-    found = states(flare, list(INSTRUMENTS))
+    # Flare lists are left out of the count, as they show detections, not observing time.
+    found = states(flare, [c for c, i in INSTRUMENTS.items() if not i.spec.detections_only])
     row = {
         "flare": flare,
         "names": [code for code, state in found.items() if state == "observed"],
         # A missing result could only raise the number.
         "at_least": not {"unknown", "not checked yet"}.isdisjoint(found.values()),
+        "listed": [code for code, o in flare.results.items() if o.status == LISTED],
     }
     period = flare_period(flare.flare_start, flare.flare_peak, flare.flare_end)
     if not period:
@@ -367,6 +370,7 @@ def flare_page(request: Request, session: Db, flare_id: int):
         if instrument.spec.snapshots and periods:
             images[code] = (periods, *closest_to_peak(periods, flare.flare_peak))
     times = (flare.flare_start, flare.flare_peak, flare.flare_end)
+    stix_run = runs(session).get("STIX list")  # the last day that unknowns were checked against
     try:
         came_from = urlsplit(request.headers.get("referer", ""))
     except ValueError:  # not a real address
@@ -384,6 +388,9 @@ def flare_page(request: Request, session: Db, flare_id: int):
             "marks": [place(t) for t in times if t],
             "back": back,
             "search": came_from.query if came_from.path == back else "",
+            # The list's last day is the day before the stored one, which is the day after it.
+            "list_last_day": stix_run and (stix_run.last_success - timedelta(days=1)),
+            "after_list": bool(stix_run) and flare.flare_peak >= stix_run.last_success,
         },
         # The way back is different for each visitor, so a proxy must not share the page.
         headers={"Cache-Control": "private, no-cache"},

@@ -1,11 +1,13 @@
 """Decide whether an instrument observed a flare. Shared by every instrument."""
 
+from bisect import bisect_left
 from datetime import datetime, timedelta
 from itertools import pairwise
 
 from .constants import InstrumentSpec
 from .flare import SolarFlare
 from .observation import (
+    LISTED,
     NOT_OBSERVED,
     NOT_OPERATIONAL,
     OBSERVED,
@@ -16,6 +18,8 @@ from .observation import (
 from .utils import fraction_covered, interval_intersection, merge_intervals
 
 MINUTE = timedelta(minutes=1)
+LIST_TOLERANCE = timedelta(minutes=5)
+"""How far apart a flare list's peak and a GOES peak can be and still name the same flare."""
 
 
 def flare_period(
@@ -87,3 +91,31 @@ def all_at_once(periods: dict[str, list]) -> list:
         for a, b in pairwise(times)
         if all(any(s <= a and b <= e for s, e in spans) for spans in periods.values())
     )
+
+
+def listed_flares(peaks: list[datetime], detections: list[datetime]) -> set[int]:
+    """Indexes of the flare peaks that a detection list names.
+
+    Each detection names only its closest peak, within LIST_TOLERANCE; a tie goes to the earlier
+    peak. So a detection never names two flares. The answer for a flare depends on every peak
+    within two tolerances of it, so pass those, or the result near a batch's edges can change.
+    """
+    order = sorted(range(len(peaks)), key=lambda i: peaks[i])
+    times = [peaks[i] for i in order]
+    named = set()
+    for t in detections:
+        k = bisect_left(times, t)
+        near = [j for j in (k - 1, k) if 0 <= j < len(times)]
+        if not near:
+            continue
+        j = min(near, key=lambda j: (abs(times[j] - t), times[j]))
+        if abs(times[j] - t) <= LIST_TOLERANCE:
+            named.add(order[j])
+    return named
+
+
+def flare_list_result(peak: datetime, spec: InstrumentSpec, listed: bool) -> InstrumentObservation:
+    """A flare list says only that a flare is in it. Missing from it means unknown."""
+    if not spec.operating(peak):
+        return InstrumentObservation(NOT_OPERATIONAL)
+    return InstrumentObservation(LISTED if listed else UNKNOWN)

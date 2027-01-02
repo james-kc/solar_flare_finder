@@ -9,7 +9,7 @@ from sqlalchemy import Select, and_, case, func, or_, select
 from sqlalchemy.orm import selectinload
 
 from solar_flare_finder.core.constants import FLARE_CLASS_MIN_FLUX
-from solar_flare_finder.core.observation import NOT_OBSERVED, OBSERVED
+from solar_flare_finder.core.observation import LISTED, NOT_OBSERVED, OBSERVED
 from solar_flare_finder.instruments import INSTRUMENTS
 from solar_flare_finder.storage.models import Flare, Observation
 
@@ -69,14 +69,17 @@ class Search(BaseModel):
         False, description="Leave out unknown positions and those from the GOES X-ray sensor (XRS)"
     )
     observed_by: list[str] = Field(
-        [], description="Only flares that every one of these instruments observed"
+        [],
+        description="Only flares that every one of these instruments observed. For STIX, "
+        "only flares in its flare list",
     )
     min_coverage: Annotated[float, BeforeValidator(lambda v: 0 if v == "" else v)] = Field(
         0,
         ge=0,
         le=100,
         description="Least percentage of the flare that each chosen instrument covered. "
-        "Ignored for XRT, SOT and EIT, which take separate images.",
+        "Ignored for XRT, SOT and EIT, which take separate images, and for STIX, which has "
+        "no share.",
     )
 
     sort: Annotated[str | None, Blank] = Field(
@@ -122,8 +125,13 @@ class Search(BaseModel):
         if self.exclude_approximate:
             query = query.where(Flare.hpc_x.is_not(None), Flare.position_source != "XRS")
         for code in self.observed_by:
-            wanted = [Observation.instrument == code, Observation.status == OBSERVED]
-            if self.min_coverage:
+            listed = INSTRUMENTS[code].spec.detections_only
+            # A flare list has no share of the flare, so a minimum coverage cannot apply to it.
+            wanted = [
+                Observation.instrument == code,
+                Observation.status == (LISTED if listed else OBSERVED),
+            ]
+            if self.min_coverage and not listed:
                 wanted.append(
                     or_(
                         Observation.frac_obs.is_(None),
@@ -143,6 +151,8 @@ class Search(BaseModel):
             column = case(
                 # Snapshot instruments have no fraction, so they sort by number of images. Without
                 # a number, 0.5 puts them between not observed and one image.
+                # A flare list gives no number, so its flares sort above those not in the list.
+                (Observation.status == LISTED, 1),
                 (
                     Observation.status == OBSERVED,
                     func.coalesce(Observation.frac_obs, Observation.images, 0.5),

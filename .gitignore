@@ -89,3 +89,4 @@ cache/
 tmp/
 *.tmp
 DELETEME*
+!tests/samples/*.csv

@@ -7,11 +7,14 @@ class ObservationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     instrument: str
-    status: str = Field(description="observed, not_observed, unknown or not_operational")
+    status: str = Field(
+        description="observed, not_observed, unknown or not_operational. "
+        "STIX only: listed (in the STIX flare list)"
+    )
     observed_rise: bool | None
     observed_fall: bool | None
     frac_obs: float | None = Field(
-        description="0 to 1. Null for XRT, SOT and EIT, and when unknown"
+        description="0 to 1. Null for XRT, SOT, EIT and STIX, and when unknown"
     )
     frac_obs_rise: float | None
     frac_obs_fall: float | None
@@ -77,6 +80,10 @@ class FlarePage(BaseModel):
 
 class InstrumentOut(BaseModel):
     code: str
+    detections_only: bool = Field(
+        description="STIX only: its flare list says which flares were detected, not when it was "
+        "watching, so it gives no coverage"
+    )
     operational_start: datetime
     operational_end: datetime | None
     needs_pointing: bool

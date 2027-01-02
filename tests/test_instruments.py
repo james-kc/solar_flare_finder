@@ -29,7 +29,7 @@ def as_bytes(*hdus):
 
 def test_registry_codes():
     assert all(code == i.spec.code for code, i in INSTRUMENTS.items())
-    assert len(INSTRUMENTS) == 12
+    assert len(INSTRUMENTS) == 13
 
 
 def hcr_event(**changes):

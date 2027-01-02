@@ -32,7 +32,8 @@
     <th scope="row"><a href="/flares/{{ flare.id }}">{{ flare.flare_peak.strftime("%Y-%m-%d %H:%M") }}</a></th>
     <td class="class"><span class="badge {{ flare.class_letter }}">{{ flare.class_ }}</span></td>
     <td>{% if row.names %}{% if row.at_least %}<small>at least</small> {% endif %}<b>{{ row.names | length }}</b> instrument{{ "" if row.names | length == 1 else "s" }}
-      {%- else %}<small>{{ "unknown" if row.at_least else "none" }}</small>{% endif %}</td>
+      {%- else %}<small>{{ "unknown" if row.at_least else "none" }}</small>{% endif %}
+      {%- if row.listed %}<br><span class="tag">also in the STIX flare list</span>{% endif %}</td>
     <td class="when">
     {% if row.names and detailed %}
       <div class="lanes">
@@ -53,5 +54,5 @@
 </div>
 {% if page %}{{ page_links("Pages, below the results", address) }}{% endif %}
 {% else %}<p>No flares have been checked yet.</p>{% endif %}
-<p class="note">{{ "{:,}".format(checked) }} of {{ "{:,}".format(total) }} flares have been checked so far, so this ranking will change. Most of the instruments were operating between 2010 and 2018, so flares from those years tend to rank highest. “At least” means that the result for another instrument is unknown or not checked yet. <a href="/about">About the data</a></p>
+<p class="note">{{ "{:,}".format(checked) }} of {{ "{:,}".format(total) }} flares have been checked so far, so this ranking will change. Most of the instruments were operating between 2010 and 2018, so flares from those years tend to rank highest. “At least” means that the result for another instrument is unknown or not checked yet. STIX is not counted, because its flare list shows detections, not observing time. <a href="/about">About the data</a></p>
 {% endblock %}

@@ -60,6 +60,8 @@ class InstrumentSpec:
     snapshots: bool = False
     """Takes separate exposures, so the fraction of time covered is not meaningful."""
     has_flare_flag: bool = False
+    detections_only: bool = False
+    """A list of detections, not observing time: results are listed or unknown, never a share."""
 
     def operating(self, time: datetime) -> bool:
         return self.operational_start <= time and (

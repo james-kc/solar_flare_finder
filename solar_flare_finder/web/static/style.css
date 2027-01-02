@@ -94,6 +94,16 @@ thead th { font-size: .85rem; font-weight: 500; color: var(--muted); } tbody th 
 .bars { display: flex; align-items: center; gap: 2px; width: 100%; max-width: 6rem; height: .9rem; }
 .bars i { flex: 1; font: .75rem/.9rem var(--digits); text-align: center; color: var(--muted); } .bars .yes { height: .5rem; border-radius: 2px; }
 .v.unknown, .unchecked { color: var(--faint); } .short { display: none; }
+/* In a flare list: an indigo tint, never teal, because teal means coverage. */
+.v.listed { background: var(--tint); color: var(--accent); border: 1px solid var(--accent); }
+.tag { display: inline-block; margin-top: .25rem; padding: .02rem .45rem; border: 1px solid var(--accent); border-radius: 4px; font-size: .78rem; color: var(--accent); background: var(--tint); }
+.lists { display: block; }
+.lists div { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); gap: .2rem .9rem; align-items: baseline; padding: .4rem 0; border-top: 1px solid var(--line); }
+.lists dt { font-size: .85rem; }
+.lists dd { font: 1rem Plex, system-ui, sans-serif; margin: 0; }
+.note + .lists, .lists + .note { margin-top: .4rem; }
+.filters fieldset.in-list { grid-template-columns: 1fr; }
+.filters fieldset.in-list .chip { grid-column: 1 / -1; }
 .key { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.25rem; } .key .v { display: inline-grid; width: 3.2rem; }
 
 .pages, .pages nav, .pages form { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
@@ -185,7 +195,8 @@ summary { cursor: pointer; color: var(--accent); }
   .flares tbody tr { display: grid; grid-template-columns: 3.9rem repeat(5, minmax(0, 1fr)); gap: .45rem .3rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-bottom: .6rem; }
   .flares tbody :is(th, td) { height: auto; border: 0; padding: 0 !important; } .flares tbody th { grid-column: span 4; } .flares .class { grid-column: span 2; text-align: right; } .flares .unchecked { grid-column: 1 / -1; } .flares td.closed, .counts { display: none; }
   /* Each mission is a row: its name, then up to five instruments. */
-  .mission { grid-column: 1; align-self: end; font-size: .87rem; font-weight: 500; line-height: 1.7rem; }
+  .mission { grid-column: 1; align-self: end; font-size: .87rem; font-weight: 500; line-height: 1.3; white-space: normal; }
+  .flares td.solo { grid-column: 2 / -1; }
   .short { display: block; font-size: .72rem; line-height: 1.3; color: var(--muted); }
   .best, .best tbody { display: block; } .best thead { display: none; } .switch { padding: .6rem .9rem; }
   .best tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .8rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-bottom: .6rem; }
