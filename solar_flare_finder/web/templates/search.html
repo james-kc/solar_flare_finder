@@ -17,7 +17,7 @@
 </div>
 <div class="columns">
 <div>
-{% set used = [values.start or values.end, values.min_class, values.position, values.exclude_approximate, values.min_coverage, values.min_rise_coverage] | select | list | length + values.observed_by | length %}
+{% set used = [values.start or values.end, values.min_class, values.position, values.exclude_approximate, values.min_coverage, values.min_rise_coverage, values.shared_minutes] | select | list | length + values.observed_by | length %}
 <button type="button" class="toggle" aria-controls="filters" aria-expanded="{{ 'true' if errors else 'false' }}">Filters{% if used %} ({{ used }}){% endif %}</button>
 <form method="get" action="/" class="filters{{ ' open' if errors }}" id="filters">
   {% for name in values.open %}<input type="hidden" name="open" value="{{ name }}">{% endfor %}
@@ -50,6 +50,10 @@
     <input type="number" name="min_rise_coverage" min="0" max="100" placeholder="0" value="{{ values.min_rise_coverage or '' }}"
            aria-describedby="rise-note"></label>
   <p class="note" id="rise-note">The rise runs from the flare's start to its peak. XRT, SOT and EIT, which take separate images, need to have observed during it.</p>
+  <label>Least minutes observed together (min)
+    <input type="number" name="shared_minutes" min="0" placeholder="0" value="{{ values.shared_minutes or '' }}"
+           aria-describedby="shared-note"></label>
+  <p class="note" id="shared-note">{% if values.shared_minutes and values.observed_by | length < 2 %}Needs two or more instruments under "Observed by all of", so it is ignored. {% endif %}All the instruments you pick, at the same time, with periods added together. Gaps under two minutes count as observing. XRT, SOT and EIT count each image from a minute before it to a minute after.</p>
   <label class="sort-by">Sort by
     <select name="sort">
       {% for key in ["peak", "class"] + (instruments | list) %}

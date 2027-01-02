@@ -1,17 +1,19 @@
 """Search options shared by the pages, the API and the CSV download."""
 
 import csv
+from collections import defaultdict
 from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, Field, PrivateAttr, field_validator
 from sqlalchemy import Select, and_, case, func, or_, select
 from sqlalchemy.orm import selectinload
 
 from solar_flare_finder.core.constants import FLARE_CLASS_MIN_FLUX
+from solar_flare_finder.core.matching import flare_period, observing_time, shared_time
 from solar_flare_finder.core.observation import NOT_OBSERVED, OBSERVED
 from solar_flare_finder.instruments import INSTRUMENTS
-from solar_flare_finder.storage.models import Flare, Observation
+from solar_flare_finder.storage.models import Flare, Observation, ObservationWindow
 
 # An HTML form sends an empty string for a field that was left blank.
 Blank = BeforeValidator(lambda v: None if v == "" else v)
@@ -86,6 +88,14 @@ class Search(BaseModel):
         "covered. XRT, SOT and EIT, which take separate images, must have observed during it.",
     )
 
+    shared_minutes: Annotated[float, BeforeValidator(lambda v: 0 if v == "" else v)] = Field(
+        0,
+        ge=0,
+        description="Least minutes that every chosen instrument was observing at the same time. "
+        "Needs two or more instruments, otherwise it is ignored. Gaps under two minutes count as "
+        "observing. XRT, SOT and EIT count each image from a minute before it to a minute after.",
+    )
+
     sort: Annotated[str | None, Blank] = Field(
         None,
         description="peak, class or an instrument, with - in front for highest or latest first. "
@@ -114,6 +124,14 @@ class Search(BaseModel):
             if code not in INSTRUMENTS:
                 raise ValueError(f"unknown instrument {code}, use {', '.join(INSTRUMENTS)}")
         return list(dict.fromkeys(value))  # each one adds a subquery, so repeats would be slow
+
+    # Worked out once per request, since the page asks for the count and the results.
+    _shared: dict = PrivateAttr(default_factory=dict)
+
+    @property
+    def timed(self) -> bool:
+        """Whether the shared-time option applies, which needs two or more instruments."""
+        return self.shared_minutes > 0 and len(self.observed_by) >= 2
 
     def apply(self, query: Select) -> Select:
         if self.start:
@@ -168,7 +186,50 @@ class Search(BaseModel):
         return query.order_by(column.nulls_last(), Flare.flare_peak.desc(), Flare.id.desc())
 
 
+def shared_ids(session, search: Search, default: str) -> list[int]:
+    """Matching flare ids, in order, where every chosen instrument observed together long enough."""
+    key = (search.model_dump_json(), default)
+    if key not in search._shared:
+        search._shared[key] = _shared_ids(session, search, default)
+    return search._shared[key]
+
+
+def _shared_ids(session, search: Search, default: str) -> list[int]:
+    query = search.order(
+        search.apply(select(Flare.id, Flare.flare_start, Flare.flare_peak, Flare.flare_end)),
+        default,
+    )
+    flares = session.execute(query).all()
+    # Only the windows of flares that match, so that the rest of the table is not read.
+    windows = select(
+        ObservationWindow.flare_id,
+        ObservationWindow.instrument,
+        ObservationWindow.start,
+        ObservationWindow.end,
+    ).where(
+        ObservationWindow.instrument.in_(search.observed_by),
+        ObservationWindow.flare_id.in_(search.apply(select(Flare.id))),
+    )
+    spans = defaultdict(lambda: defaultdict(list))
+    for flare_id, code, a, b in session.execute(windows):
+        spans[flare_id][code].append([a, b])
+    out = []
+    for flare_id, flare_start, flare_peak, flare_end in flares:
+        period = flare_period(flare_start, flare_peak, flare_end)
+        if not period:
+            continue
+        lines = {
+            code: observing_time(spans[flare_id][code], *period, INSTRUMENTS[code].spec.snapshots)
+            for code in search.observed_by
+        }
+        if shared_time(lines) >= timedelta(minutes=search.shared_minutes):
+            out.append(flare_id)
+    return out
+
+
 def count(session, search: Search) -> int:
+    if search.timed:
+        return len(shared_ids(session, search, "-peak"))
     return session.scalar(search.apply(select(func.count()).select_from(Flare)))
 
 
@@ -177,11 +238,22 @@ def count_unplaced(session, search: Search) -> int:
     if not (search.position or search.exclude_approximate):
         return 0
     others = search.model_copy(update={"position": None, "exclude_approximate": False})
+    if search.timed:
+        kept = set(shared_ids(session, others, "-peak"))
+        unknown = session.scalars(others.apply(select(Flare.id)).where(Flare.hpc_x.is_(None)))
+        return sum(id in kept for id in unknown)
     query = others.apply(select(func.count()).select_from(Flare))
     return session.scalar(query.where(Flare.hpc_x.is_(None)))
 
 
 def find(session, search: Search, page: int, size: int) -> list[Flare]:
+    if search.timed:
+        ids = shared_ids(session, search, "-peak")[(page - 1) * size : page * size]
+        flares = session.scalars(
+            select(Flare).where(Flare.id.in_(ids)).options(selectinload(Flare.observations))
+        ).all()
+        by_id = {flare.id: flare for flare in flares}
+        return [by_id[id] for id in ids if id in by_id]
     query = search.apply(select(Flare)).options(selectinload(Flare.observations))
     query = search.order(query, default="-peak")
     return session.scalars(query.offset((page - 1) * size).limit(size)).all()
@@ -233,7 +305,12 @@ def csv_lines(sessions, search: Search):
         return writer.writerow(row)
 
     with sessions() as session:
-        ids = session.scalars(search.order(search.apply(select(Flare.id)), default="peak")).all()
+        if search.timed:
+            ids = shared_ids(session, search, "peak")
+        else:
+            ids = session.scalars(
+                search.order(search.apply(select(Flare.id)), default="peak")
+            ).all()
     for i in range(0, len(ids), CSV_BATCH):
         batch = ids[i : i + CSV_BATCH]
         query = select(Flare).where(Flare.id.in_(batch)).options(selectinload(Flare.observations))

@@ -48,6 +48,7 @@ LABELS = {
     "exclude_approximate": "Leave out approximate positions",
     "min_coverage": "Minimum coverage",
     "min_rise_coverage": "Minimum coverage of the rise",
+    "shared_minutes": "Least minutes observed together",
     "observed_by": "Observed by",
     "sort": "Sort",
 }

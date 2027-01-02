@@ -87,3 +87,15 @@ def all_at_once(periods: dict[str, list]) -> list:
         for a, b in pairwise(times)
         if all(any(s <= a and b <= e for s, e in spans) for spans in periods.values())
     )
+
+
+def observing_time(spans: list, start: datetime, end: datetime, snapshots: bool) -> list:
+    """Stored spans as time observing. An image counts a minute either side, within the flare."""
+    if snapshots:
+        spans = [[max(start, a - MINUTE), min(end, b + MINUTE)] for a, b in spans]
+    return merge_intervals(spans)
+
+
+def shared_time(periods: dict[str, list]) -> timedelta:
+    """How long every one of these instruments observed at once, periods added together."""
+    return sum((b - a for a, b in all_at_once(periods)), timedelta(0))
