@@ -1,4 +1,5 @@
 import io
+import re
 from datetime import datetime, timedelta
 from functools import lru_cache
 
@@ -15,6 +16,9 @@ MIRROR = "https://umbra.nascom.nasa.gov/rhessi/hessidata"
 CATALOGUE = f"{MIRROR}/metadata/catalog/"
 # The flare flag in the daily files is empty. SolarSoft fills it from this list.
 FLARE_LIST = f"{MIRROR}/dbase/hessi_flare_list.txt"
+# After the energy band: x, y, distance from the centre, active region, and flags with P1 for a
+# valid position. Not counted from the start, because the columns before it can run together.
+POSITION = re.compile(r"\s\d+-\d+\s+(-?\d+)\s+(-?\d+)\s+\d+\s+\d+\s.*\bP1\b")
 EPOCH = datetime(1979, 1, 1)
 
 
@@ -36,21 +40,47 @@ class RHESSI(Instrument):
 
 
 @lru_cache(maxsize=1)
+def _flare_list() -> str:
+    return fetch(FLARE_LIST).decode("latin-1")
+
+
+@lru_cache(maxsize=1)
 def _flares() -> list[tuple[datetime, datetime]]:
-    return parse_flare_list(fetch(FLARE_LIST).decode("latin-1"))
+    return parse_flare_list(_flare_list())
 
 
-def parse_flare_list(text: str) -> list[tuple[datetime, datetime]]:
-    """Start and end of each flare. Rows are number, date, start, peak, end..."""
-    out = []
+def flare_positions() -> list[tuple[datetime, float, float]]:
+    """(peak time, x, y) for each flare with a valid position, in order of time."""
+    positions = parse_flare_positions(_flare_list())
+    if not positions:
+        raise RuntimeError("No positions in the RHESSI flare list")
+    return positions
+
+
+def _rows(text: str):
+    """Each line of the list with its start, peak and end."""
     for line in text.splitlines():
         cells = line.split()
         if len(cells) > 6 and cells[0].isdigit() and cells[1].count("-") == 2:
-            start = datetime.strptime(f"{cells[1]} {cells[2]}", "%d-%b-%Y %H:%M:%S")
             # Not the duration column: it has overflowed in a few rows.
-            end = datetime.strptime(f"{cells[1]} {cells[4]}", "%d-%b-%Y %H:%M:%S")
-            out.append((start, end if end >= start else end + timedelta(days=1)))
-    return out
+            start, *later = (
+                datetime.strptime(f"{cells[1]} {time}", "%d-%b-%Y %H:%M:%S") for time in cells[2:5]
+            )
+            yield line, start, *(t if t >= start else t + timedelta(days=1) for t in later)
+
+
+def parse_flare_list(text: str) -> list[tuple[datetime, datetime]]:
+    """Start and end of each flare."""
+    return [(start, end) for _, start, _, end in _rows(text)]
+
+
+def parse_flare_positions(text: str) -> list[tuple[datetime, float, float]]:
+    out = []
+    for line, _, peak, _ in _rows(text):
+        found = POSITION.search(line)
+        if found and (found[1], found[2]) != ("0", "0"):  # a few rows marked valid have no position
+            out.append((peak, float(found[1]), float(found[2])))
+    return sorted(out)
 
 
 @lru_cache(maxsize=2)

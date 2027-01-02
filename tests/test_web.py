@@ -60,6 +60,7 @@ def test_bad_input(query):
 
 def test_position():
     places = ((479, 0, "HEK"), (0, -480, "SWPC"), (600, 600, "XRS"), (1500, 0, "XRS"))
+    places += ((0, 470, "RHESSI"),)
     with sessions() as session:
         for id, (x, y, source) in enumerate(places, 11):
             row = flare_row(id, PEAK, PEAK, None, "C1.0", 1e-6)
@@ -67,9 +68,12 @@ def test_position():
         session.commit()
     try:
         found = {p: sorted(order(f"position={p}")) for p in ("centre", "middle", "limb")}
-        assert found == {"centre": [11], "middle": [12], "limb": [13, 14]}
-        assert sorted(order("exclude_approximate=1")) == [11, 12]
-        assert total("position=limb&exclude_approximate=1") == 0 and total("position=") == 6
+        assert found == {"centre": [11, 15], "middle": [12], "limb": [13, 14]}
+        assert sorted(order("exclude_approximate=1")) == [11, 12, 15]
+        assert total("position=limb&exclude_approximate=1") == 0 and total("position=") == 7
+        assert "(RHESSI)" in client.get("/flares/15").text
+        assert client.get("/api/flares/15").json()["position_source"] == "RHESSI"
+        assert ",RHESSI," in client.get("/flares.csv?position=centre").text
         assert len(client.get("/flares.csv?position=limb").text.splitlines()) == 3
         page = client.get("/?position=limb&min_class=C1").text
         assert "2 more flares match" in page and 'value="limb" checked' in page
@@ -79,7 +83,7 @@ def test_position():
         assert 'value="1" checked' not in page and "no known position" not in page
     finally:
         with sessions() as session:
-            for id in range(11, 15):
+            for id in range(11, 16):
                 session.delete(session.get(Flare, id))
             session.commit()
 

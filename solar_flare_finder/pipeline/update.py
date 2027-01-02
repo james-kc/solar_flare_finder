@@ -16,7 +16,7 @@ from solar_flare_finder.instruments.base import Instrument, NoData
 from solar_flare_finder.instruments.sources import Pace, ServerError, ServerStopped, slowly
 from solar_flare_finder.storage.models import Flare, Observation, ObservationWindow, UpdateRun
 
-from .build_flare_list import build_flare_list, update_positions
+from .build_flare_list import build_flare_list, update_positions, update_rhessi_positions
 
 log = logging.getLogger(__name__)
 
@@ -247,6 +247,8 @@ def update(sessions) -> None:
     end = now()
     with recorded(sessions, "FLARES"), sessions() as session:
         log.info("%d flares", build_flare_list(session))
+    with recorded(sessions, "RHESSI_POSITIONS"), sessions() as session:
+        log.info("%d new positions from RHESSI", update_rhessi_positions(session))
     with recorded(sessions, "POSITIONS"), sessions() as session:
         log.info("%d new positions", update_positions(session, end - RECHECK, end))
     for code, instrument in INSTRUMENTS.items():

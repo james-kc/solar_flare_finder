@@ -16,7 +16,7 @@ Needs Python 3.11 or later.
 
 ```bash
 pip install -e .[dev]
-solar-flare-finder flares --start 2013-11-01 --end 2013-12-01    # all flares, HEK positions for one month
+solar-flare-finder flares --start 2013-11-01 --end 2013-12-01    # all flares and RHESSI positions, HEK positions for one month
 solar-flare-finder backfill --start 2013-11-01 --end 2013-12-01  # what each instrument observed that month, about an hour
 uvicorn solar_flare_finder.web.app:app                           # http://localhost:8000
 ```
@@ -38,7 +38,7 @@ This runs the website with HTTPS and the daily update. When the first daily upda
 docker compose -f docker/docker-compose.yml run -d daily backfill
 ```
 
-`backfill` starts with the newest month and works back to 1995. For each month it loads the positions, then fills in every instrument. It only fills in what is missing, so it is safe to stop and run again.
+`backfill` starts with the newest month and works back to 1995. For each month it loads the HEK positions, then fills in every instrument. RHESSI positions come from the daily update, for every year at once. It only fills in what is missing, so it is safe to stop and run again.
 
 It is slow on purpose, because no archive here publishes a limit on requests. It waits 10 seconds after each reply before asking the same server again, and 60 seconds for LMSAL and LASP. Everything takes about 10 to 11 days and downloads about 120 GB, which is not kept. If a server is down, everything waits while it is tried again up to three times, an hour apart. If it is still down, or refuses a request, the backfill carries on with the other servers. If it cannot load positions, it ends. Run it again later to fill the gaps.
 

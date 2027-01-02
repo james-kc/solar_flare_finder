@@ -29,7 +29,7 @@ On the flare page, the graph and the "Who was observing" rows share one time axi
 
 ## Traps
 
-- **HEK positions come before results.** A changed position or time deletes that flare's results for every instrument (`forget_observations`). A full backfill loads each month's positions first, but `backfill --instrument NAME` uses the stored ones.
+- **HEK positions come before results.** A changed position or time deletes that flare's results for every instrument (`forget_observations`). A full backfill loads each month's positions first (HEK only: RHESSI's come from the daily update, for every year), but `backfill --instrument NAME` uses the stored ones.
 - **Backfills are slow on purpose.** `sources.slowly()` makes them wait between requests to the same server. Do not bypass it or run several at once.
 - **HCR replies are ISO-8859-1**, not UTF-8.
 - **New database columns:** `create_all` adds tables but not columns. Existing databases need an `ALTER TABLE` by hand. Back up first.

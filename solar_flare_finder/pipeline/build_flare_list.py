@@ -1,4 +1,4 @@
-"""Build the flare list from NOAA, with positions from HEK where possible."""
+"""Build the flare list from NOAA, with positions from HEK or RHESSI where possible."""
 
 import csv
 import io
@@ -6,6 +6,7 @@ import json
 import re
 import tempfile
 import urllib.parse
+from bisect import bisect_left, bisect_right
 from datetime import datetime, timedelta
 
 import h5py
@@ -13,6 +14,7 @@ import numpy as np
 from sqlalchemy import delete, func, select
 from sunpy.coordinates import sun
 
+from solar_flare_finder.instruments.rhessi import flare_positions
 from solar_flare_finder.instruments.sources import fetch, listing
 from solar_flare_finder.storage.models import Flare, Observation, ObservationWindow
 
@@ -187,14 +189,26 @@ def hek_positions(start: datetime, end: datetime) -> list[tuple[datetime, float,
         page += 1
 
 
-def find_position(positions: list, flare: Flare):
-    """The HEK entry that peaks during the flare, closest to its peak.
+def last_moment(flare: Flare) -> datetime:
+    return flare.flare_end or flare.flare_peak + NO_END
 
-    NOAA's reprocessed peak can be several minutes from the one HEK recorded.
+
+def find_position(positions: list, flare: Flare):
+    """The HEK or RHESSI entry that peaks during the flare, closest to its peak.
+
+    NOAA's reprocessed peak can be several minutes from the one they recorded.
     """
-    end = flare.flare_end or flare.flare_peak + NO_END
-    during = [p for p in positions if flare.flare_start <= p[0] <= end]
+    during = [p for p in positions if flare.flare_start <= p[0] <= last_moment(flare)]
     return min(during, key=lambda p: abs(p[0] - flare.flare_peak), default=None)
+
+
+def move(session, flare: Flare, x: float, y: float, source: str) -> bool:
+    """Give a flare this position. Returns whether it changed, which clears its results."""
+    changed = (flare.hpc_x, flare.hpc_y) != (x, y)
+    flare.hpc_x, flare.hpc_y, flare.position_source = x, y, source
+    if changed:
+        forget_observations(session, flare.id)
+    return changed
 
 
 def update_positions(session, start: datetime, end: datetime) -> int:
@@ -211,20 +225,33 @@ def update_positions(session, start: datetime, end: datetime) -> int:
         positions = hek_positions(month, after) if flares else []
         for flare in flares:
             found = find_position(positions, flare)
-            if found and (flare.hpc_x, flare.hpc_y) != found[1:]:
-                flare.hpc_x, flare.hpc_y = found[1:]
-                flare.position_source = "HEK"
-                forget_observations(session, flare.id)
-                changed += 1
+            changed += bool(found) and move(session, flare, *found[1:], "HEK")
         session.commit()
         month = after
+    return changed
+
+
+def update_rhessi_positions(session) -> int:
+    """Use RHESSI positions for flares that have none, or only the approximate one from XRS."""
+    positions = flare_positions()
+    peaks = [p[0] for p in positions]
+    replaceable = Flare.position_source.is_(None) | Flare.position_source.in_(["XRS", "RHESSI"])
+    changed = 0
+    for flare in session.scalars(select(Flare).where(replaceable)).all():
+        # Looking through the whole list for every flare would take hours.
+        first, last = bisect_left(peaks, flare.flare_start), bisect_right(peaks, last_moment(flare))
+        found = find_position(positions[first:last], flare)
+        changed += bool(found) and move(session, flare, *found[1:], "RHESSI")
+    session.commit()
     return changed
 
 
 def forget_observations(session, flare_id: int) -> None:
     """Clear a flare's results, so the next update works them out again."""
     for table in (Observation, ObservationWindow):
-        session.execute(delete(table).where(table.flare_id == flare_id))
+        old = delete(table).where(table.flare_id == flare_id)
+        # Otherwise each delete looks through every loaded flare.
+        session.execute(old, execution_options={"synchronize_session": False})
 
 
 def save_flares(session, rows: list[dict], start: datetime, end: datetime) -> None:
@@ -240,7 +267,10 @@ def save_flares(session, rows: list[dict], start: datetime, end: datetime) -> No
         if flare is None:
             session.add(Flare(**row))
             continue
-        if flare.position_source == "HEK":
+        # NOAA's rows never have these. Only SWPC is preferred to RHESSI.
+        if flare.position_source == "HEK" or (
+            flare.position_source == "RHESSI" and row["position_source"] != "SWPC"
+        ):
             row = row | {k: getattr(flare, k) for k in ("hpc_x", "hpc_y", "position_source")}
         if any(getattr(flare, k) != row[k] for k in MATCH_FIELDS):
             forget_observations(session, flare.id)

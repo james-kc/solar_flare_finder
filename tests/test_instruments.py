@@ -11,7 +11,11 @@ from astropy.io import fits
 from solar_flare_finder.instruments import INSTRUMENTS, eit, hinode, sdo, sdo_eve, sources
 from solar_flare_finder.instruments.base import NoData
 from solar_flare_finder.instruments.fermi import parse_position_history
-from solar_flare_finder.instruments.rhessi import parse_flare_list, parse_observing_summary
+from solar_flare_finder.instruments.rhessi import (
+    parse_flare_list,
+    parse_flare_positions,
+    parse_observing_summary,
+)
 from solar_flare_finder.instruments.sdo_eve import parse_exposures
 
 SAMPLES = Path(__file__).parent / "samples"
@@ -145,6 +149,18 @@ def test_rhessi_flare_list():
     assert parse_flare_list(text) == [
         (datetime(2013, 11, 9, 23, 50, 32), datetime(2013, 11, 10, 0, 10, 8)),
         (datetime(2013, 11, 9, 1, 25), datetime(2013, 11, 9, 1, 33, 40)),
+    ]
+
+
+def test_rhessi_flare_positions():
+    """Real rows. One is marked valid at (0, 0), and one has a position that is not valid."""
+    text = (SAMPLES / "hessi_flare_list.txt").read_text("latin-1")
+    assert parse_flare_positions(text) == [
+        (datetime(2002, 2, 28, 0, 4, 10), 924, -314),  # started the day before
+        (datetime(2002, 4, 21, 1, 32, 2), 959, -235),  # two columns run together
+        (datetime(2013, 11, 9, 0, 11, 34), -936, -279),
+        (datetime(2013, 11, 9, 6, 31, 22), 71, -227),
+        (datetime(2013, 11, 9, 6, 38, 6), 85, -234),
     ]
 
 

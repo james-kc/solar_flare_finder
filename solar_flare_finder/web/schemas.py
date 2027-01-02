@@ -34,7 +34,9 @@ class FlareOut(BaseModel):
     noaa_ar: int | None
     hpc_x: float | None = Field(description="Helioprojective arcsec")
     hpc_y: float | None
-    position_source: str | None = Field(description="HEK, SWPC or XRS, most accurate first")
+    position_source: str | None = Field(
+        description="HEK, SWPC, RHESSI or XRS, in order of preference"
+    )
     provisional: bool
     observations: list[ObservationOut]
 

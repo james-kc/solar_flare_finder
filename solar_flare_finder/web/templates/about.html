@@ -18,6 +18,7 @@
 <ol>
   <li><b>HEK:</b> located by LMSAL from extreme-ultraviolet images.</li>
   <li><b>SWPC:</b> reported by NOAA's Space Weather Prediction Center. Typically tens of arcsec from the HEK position, but in a sample from eight months 11% differed by more than 200 arcsec.</li>
+  <li><b>RHESSI:</b> from the RHESSI flare list, 2002 to 2018, for a RHESSI flare that peaked during this one. Typically about 25 arcsec from the HEK or SWPC position, but some are wrong: 8% differed by more than 200 arcsec.</li>
   <li><b>XRS:</b> from the GOES X-ray sensor. Typically 45 to 60 arcsec from the HEK position, and often more than 100, which is wider than some IRIS and EIS fields of view.</li>
 </ol>
 <p>The search page groups positions by their angle from the centre of the Sun as seen from Earth: <b>centre</b> is under 30°, <b>middle</b> is 30° to 60°, and <b>limb</b> is over 60° or beyond the Sun's edge. Flares without a position are in none of these. Flares near a boundary can fall on the wrong side of it, most often with XRS positions, which are called approximate and can be left out.</p>
@@ -26,9 +27,9 @@
 <table>
   <thead><tr><th scope="col">Source</th><th scope="col">Operating</th><th scope="col">Sees</th><th scope="col">Last updated</th><th scope="col">Problem</th></tr></thead>
   <tbody>
-  {% for source in ["FLARES", "POSITIONS"] + (instruments | list) %}
+  {% for source in ["FLARES", "POSITIONS", "RHESSI_POSITIONS"] + (instruments | list) %}
   {% set run = runs.get(source) %}{% set i = instruments.get(source) %}
-  <tr><th scope="row">{{ {"FLARES": "Flare list", "POSITIONS": "HEK positions"}.get(source, source) }}</th>
+  <tr><th scope="row">{{ {"FLARES": "Flare list", "POSITIONS": "HEK positions", "RHESSI_POSITIONS": "RHESSI positions"}.get(source, source) }}</th>
     <td>{% if i %}{{ i.spec.operational_start.strftime("%Y-%m") }} to {{ i.spec.operational_end.strftime("%Y-%m") if i.spec.operational_end else "now" }}{% endif %}</td>
     <td>{% if i %}{{ "usually the full Sun" if source == "EIT" else "part of the Sun" if i.spec.needs_pointing else "the full Sun" }}{% endif %}</td>
     <td>{{ run.last_success.strftime("%Y-%m-%d %H:%M") if run and run.last_success else "never" }}</td>

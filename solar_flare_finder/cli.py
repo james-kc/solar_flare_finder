@@ -6,7 +6,11 @@ from solar_flare_finder.core.utils import now
 from solar_flare_finder.instruments import INSTRUMENTS
 from solar_flare_finder.instruments.sources import slowly
 from solar_flare_finder.pipeline import update as pipeline
-from solar_flare_finder.pipeline.build_flare_list import build_flare_list, update_positions
+from solar_flare_finder.pipeline.build_flare_list import (
+    build_flare_list,
+    update_positions,
+    update_rhessi_positions,
+)
 from solar_flare_finder.storage.db import open_database
 
 
@@ -15,7 +19,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("update", help="daily job: refresh the flare list and the last 90 days")
 
-    flares = commands.add_parser("flares", help="load the flare list and HEK positions")
+    flares = commands.add_parser("flares", help="load the flare list and positions")
     fill = commands.add_parser("backfill", help="fill in missing observations, slowly")
     fill.add_argument(
         "--instrument",
@@ -38,6 +42,9 @@ def main() -> None:
     elif args.command == "flares":
         with pipeline.recorded(sessions, "FLARES"), sessions() as session:
             logging.info("%d flares", build_flare_list(session))
+        # A single file, so not slowly: if its server is down, that would wait for hours.
+        with pipeline.recorded(sessions, "RHESSI_POSITIONS"), sessions() as session:
+            logging.info("%d positions from RHESSI", update_rhessi_positions(session))
         with pipeline.recorded(sessions, "POSITIONS"), sessions() as session, slowly():
             logging.info("%d positions", update_positions(session, args.start, args.end))
     elif args.command == "backfill":
