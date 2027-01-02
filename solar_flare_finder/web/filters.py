@@ -78,6 +78,13 @@ class Search(BaseModel):
         description="Least percentage of the flare that each chosen instrument covered. "
         "Ignored for XRT, SOT and EIT, which take separate images.",
     )
+    min_rise_coverage: Annotated[float, BeforeValidator(lambda v: 0 if v == "" else v)] = Field(
+        0,
+        ge=0,
+        le=100,
+        description="Least percentage of the rise (start to peak) that each chosen instrument "
+        "covered. XRT, SOT and EIT, which take separate images, must have observed during it.",
+    )
 
     sort: Annotated[str | None, Blank] = Field(
         None,
@@ -130,6 +137,12 @@ class Search(BaseModel):
                         Observation.frac_obs >= self.min_coverage / 100,
                     )
                 )
+            if self.min_rise_coverage:
+                # Separate images are stored only as a yes or no for the rise, not as a fraction.
+                if INSTRUMENTS[code].spec.snapshots:
+                    wanted.append(Observation.observed_rise.is_(True))
+                else:
+                    wanted.append(Observation.frac_obs_rise >= self.min_rise_coverage / 100)
             query = query.where(Flare.id.in_(select(Observation.flare_id).where(*wanted)))
         return query
 

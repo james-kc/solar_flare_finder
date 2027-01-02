@@ -47,6 +47,7 @@ LABELS = {
     "position": "Position on the Sun",
     "exclude_approximate": "Leave out approximate positions",
     "min_coverage": "Minimum coverage",
+    "min_rise_coverage": "Minimum coverage of the rise",
     "observed_by": "Observed by",
     "sort": "Sort",
 }
