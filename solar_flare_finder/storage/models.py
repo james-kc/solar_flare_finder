@@ -89,6 +89,8 @@ class Observation(Base):
     frac_obs_rise = Column(Float, nullable=True)
     frac_obs_fall = Column(Float, nullable=True)
     flare_flag = Column(Boolean, nullable=True)
+    # STIX only. NULL until worked out, and in results stored before this column existed.
+    hidden = Column(Boolean, nullable=True)
     # NULL for scans, for instruments that do not take separate images, and in older results
     images = Column(Integer, nullable=True)
 
@@ -103,8 +105,10 @@ class Observation(Base):
 
     @property
     def shown_status(self) -> str:
-        """The status visitors see, which adds "listed" to the stored four."""
-        return "listed" if self.listed else self.status
+        """The status visitors see, which adds "listed" and "hidden" to the stored four."""
+        if self.listed:
+            return "listed"
+        return "hidden" if self.hidden else self.status
 
     __table_args__ = (
         UniqueConstraint("flare_id", "instrument", name="uq_flare_instrument"),

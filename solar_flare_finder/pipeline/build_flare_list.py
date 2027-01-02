@@ -11,8 +11,11 @@ from datetime import datetime, timedelta
 
 import h5py
 import numpy as np
+from astropy import units as u
+from astropy.coordinates import SkyCoord
+from astropy.time import Time
 from sqlalchemy import delete, func, select
-from sunpy.coordinates import sun
+from sunpy.coordinates import HeliographicStonyhurst, Helioprojective, sun
 
 from solar_flare_finder.instruments.rhessi import flare_positions
 from solar_flare_finder.instruments.sources import fetch, listing
@@ -73,6 +76,26 @@ def heliographic_to_arcsec(times: list, lon: list, lat: list) -> list[tuple[floa
         (float(a), float(b))
         for a, b in zip(*(np.degrees(np.arctan2(v, distance)) * 3600 for v in (x, y)))
     ]
+
+
+def arcsec_to_heliographic(
+    time: datetime, x: float, y: float, error_arcsec: float
+) -> tuple[float, float, float] | None:
+    """Helioprojective arcsec as seen from Earth to Stonyhurst degrees, with the error in degrees.
+
+    None beyond the limb. Uses the Sun's tilt (B0), its apparent radius and its position angle,
+    as sunpy does. The error is the radial one, which grows towards the limb as 1/sqrt(1 - r^2).
+    """
+    when = Time(time)
+    radius = sun.angular_radius(when).arcsec
+    r = np.hypot(x, y) / radius
+    if r >= 1:
+        return None
+    frame = Helioprojective(obstime=when, observer="earth")
+    coord = SkyCoord(x * u.arcsec, y * u.arcsec, frame=frame)
+    hgs = coord.transform_to(HeliographicStonyhurst(obstime=when))
+    error_deg = float(np.degrees(error_arcsec / radius) / np.sqrt(1 - r * r))
+    return float(hgs.lon.deg), float(hgs.lat.deg), error_deg
 
 
 def parse_report(text: str, since: datetime) -> list[dict]:

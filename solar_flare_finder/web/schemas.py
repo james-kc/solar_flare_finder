@@ -10,7 +10,8 @@ class ObservationOut(BaseModel):
     status: str = Field(
         validation_alias=AliasChoices("shown_status", "status"),
         description="observed, not_observed, unknown or not_operational. "
-        "STIX only: listed (in the STIX flare list)",
+        "STIX only: listed (in the STIX flare list), or hidden (behind the Sun as seen from "
+        "Solar Orbiter, so not seen by STIX)",
     )
     observed_rise: bool | None
     observed_fall: bool | None

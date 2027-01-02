@@ -26,6 +26,13 @@ NAME = re.compile(r"STIX_flarelist_w_locations_(\d{8})_(\d{8})_version(\d+)_pyth
 AU_SECONDS = 499.0047838
 # shortcut: Earth is taken to be 1 AU from the Sun, which is up to 8 s out. The real distance
 # changed 6 of 5,626 matches, so the ephemeris is not worth its dependency. Upgrade if that changes.
+MAX_GAP = timedelta(days=14)
+"""Longest gap between list rows that Solar Orbiter's position is interpolated across.
+
+Measured by leaving rows out of the real list: the error was at most 0.43 degrees for gaps of 7
+to 14 days. The 14 to 17 day gaps, the longest in the list, had up to 1.0 degree. Longer gaps
+stay unknown.
+"""
 
 
 @dataclass(frozen=True)
@@ -75,6 +82,26 @@ class STIX(Instrument):
         rows, times, covered = _newest()
         a, b = bisect.bisect_left(times, start), bisect.bisect_right(times, end)
         return rows[a:b], covered
+
+    def spacecraft(self, when: datetime) -> tuple[float, float] | None:
+        """Where Solar Orbiter was (Stonyhurst longitude and latitude), interpolated between rows.
+
+        None before the first row, after the last (no extrapolation), or across a gap longer than
+        MAX_GAP. Longitude goes the short way round, so it wraps at 180 degrees.
+        """
+        rows, times, _ = _newest()
+        if not times or not times[0] <= when <= times[-1]:
+            return None
+        k = bisect.bisect_right(times, when)
+        if k == len(times):  # exactly the last row
+            return rows[-1].solo_lon, rows[-1].solo_lat
+        before, after = rows[k - 1], rows[k]
+        gap = times[k] - times[k - 1]
+        if gap > MAX_GAP:
+            return None
+        w = (when - times[k - 1]) / gap
+        lon = before.solo_lon + w * ((after.solo_lon - before.solo_lon + 180) % 360 - 180)
+        return (lon + 180) % 360 - 180, before.solo_lat + w * (after.solo_lat - before.solo_lat)
 
 
 def _num(text: str) -> float | None:

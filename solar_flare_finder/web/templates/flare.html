@@ -61,9 +61,9 @@
 <h2>From flare lists</h2>
 <dl class="lists">
   {% set stix = states(flare, ["STIX"]).STIX %}
-  <div><dt>STIX, Solar Orbiter</dt><dd>{{ {"listed": "in the STIX flare list", "unknown": "unknown", "not operating": "not operating"}.get(stix, "not checked yet") }}</dd></div>
+  <div><dt>STIX, Solar Orbiter</dt><dd>{{ {"listed": "in the STIX flare list", "hidden": "hidden from STIX", "unknown": "unknown", "not operating": "not operating"}.get(stix, "not checked yet") }}</dd></div>
 </dl>
-<p class="note">STIX's flare list names the flares it detected. It does not say when STIX was watching, so it gives no share of the flare. A flare that is not in the list is unknown, which is different from "not observed".{% if stix == "unknown" and after_list %} The list ends on {{ list_last_day.strftime("%-d %B %Y") }}, before this flare, so it stays unknown until a newer list is loaded.{% endif %}</p>
+<p class="note">STIX's flare list names the flares it detected. It does not say when STIX was watching, so it gives no share of the flare. A flare that is not in the list is unknown, which is different from "not observed".{% if stix == "hidden" %} This flare was on the far side of the Sun as seen from Solar Orbiter, so STIX could not have seen it.{% elif stix == "unknown" and after_list %} The list ends on {{ list_last_day.strftime("%-d %B %Y") }}, before this flare, so it stays unknown until a newer list is loaded.{% endif %}</p>
 {% endif %}
 <details>
 <summary>Coverage of the rise and fall</summary>

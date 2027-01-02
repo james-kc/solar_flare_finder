@@ -3,6 +3,7 @@
 from bisect import bisect_left
 from datetime import datetime, timedelta
 from itertools import pairwise
+from math import acos, cos, degrees, radians, sin
 
 from .constants import InstrumentSpec
 from .flare import SolarFlare
@@ -113,11 +114,47 @@ def listed_flares(peaks: list[datetime], detections: list[datetime]) -> set[int]
     return named
 
 
-def flare_list_result(peak: datetime, spec: InstrumentSpec, listed: bool) -> InstrumentObservation:
+HIDDEN_SOURCES = {"HEK": 50.0}
+"""Position sources good enough to say that a flare is hidden, and the error used for each (arcsec).
+
+HEK's 50 arcsec is measured, not assumed. Against STIX's list on the live site's HEK positions
+(5,462 listed flares): median 29 arcsec, 90% within 94, and 6.7% more than 200 apart. At 50 arcsec,
+every listed flare that is still called hidden has a HEK position more than 100 arcsec from
+STIX's, so the cause is a wrong position or a different flare, not the geometry. SWPC and XRS are
+left out because their errors are too large (see the pull request).
+"""
+SIGMAS = 3
+"""Multiples of the position error that a flare must be past the limb to count as hidden."""
+SPACECRAFT_ERROR_DEG = 0.5
+"""Error of the spacecraft's interpolated longitude over the longest gap allowed (degrees)."""
+
+
+def angle_deg(a: tuple[float, float], b: tuple[float, float]) -> float:
+    """The angle between two Stonyhurst (longitude, latitude) points, in degrees."""
+    (lon1, lat1), (lon2, lat2) = (radians(v) for v in a), (radians(v) for v in b)
+    cosine = sin(lat1) * sin(lat2) + cos(lat1) * cos(lat2) * cos(lon1 - lon2)
+    return degrees(acos(max(-1.0, min(1.0, cosine))))
+
+
+def hidden_from_spacecraft(
+    flare: tuple[float, float], craft: tuple[float, float], error_deg: float
+) -> bool:
+    """Whether a flare is behind the Sun as seen from the spacecraft, beyond its possible error.
+
+    The spacecraft's limb is 90 degrees from its sub-point. The flare must be past it by more than
+    SIGMAS times its position error, plus the error in where the spacecraft was.
+    """
+    return angle_deg(flare, craft) > 90 + SIGMAS * error_deg + SPACECRAFT_ERROR_DEG
+
+
+def flare_list_result(
+    peak: datetime, spec: InstrumentSpec, listed: bool, hidden: bool = False
+) -> InstrumentObservation:
     """A flare list says only whether a flare is in it: unknown otherwise, never not observed.
 
-    The answer is stored as UNKNOWN with flare_flag set, so the database keeps its four statuses.
+    The answer is stored as UNKNOWN, with flare_flag set when listed, so the database keeps its
+    four statuses. A listed flare is never hidden, whatever the geometry says.
     """
     if not spec.operating(peak):
         return InstrumentObservation(NOT_OPERATIONAL)
-    return InstrumentObservation(UNKNOWN, flare_flag=listed)
+    return InstrumentObservation(UNKNOWN, flare_flag=listed, hidden=hidden and not listed)
