@@ -213,31 +213,61 @@ def parse_hcr(events: list[dict], instrument: str) -> list[Window]:
         start, end = (datetime.fromisoformat(e[k]) for k in ("startTime", "stopTime"))
         position = [e.get(k) for k in ("xCen", "yCen", "xFov", "yFov")]
         if start < end <= start + MAX_OBSERVATION and None not in position:
-            out.append(Window(start, end, *map(float, position), slit=hcr_slit(e)))
+            slit = hcr_slit(e, instrument, start, end) if instrument in SLIT_INSTRUMENTS else None
+            out.append(Window(start, end, *map(float, position), slit=slit))
     return out
 
 
 # The raster's own size, which for IRIS is smaller than xFov, the area used for observed.
-RASTER_GOAL = re.compile(r"\d+(?:\.\d+)?x\d+(?:\.\d+)?\s+(\d+(?:\.\d+)?)s\b(.*)")
-LINES_END = re.compile(r"\s+(?:Deep x|SJI cadence|FUV|Spatial x|Spectral x)")
+SLIT_INSTRUMENTS = ("IRIS", "EIS")
 STUDY = re.compile(r"STUD_ACR:\s*(\S+)")
+NARROW_SLIT = 2  # arcsec: an EIS slit this wide or narrower, for one raster, is a sit-and-stare
 
 
-def hcr_slit(e: dict) -> Slit:
-    """A raster's size and details. Some goals give the time per raster and the lines in order."""
-    width = e.get("raster_fovx")
-    height = e.get("raster_fovy")
-    goal = e.get("goal") or ""
-    seconds = lines = None
-    if match := RASTER_GOAL.search(goal):
-        seconds = float(match[1])
-        names = LINES_END.split(" " + match[2].strip())[0].split("  ")
-        lines = ", ".join(n.strip() for n in names if n.strip()) or None
+def _agreed(values) -> str | None:
+    """The one value that every item gives, or None if none or several differ."""
+    found = {v for v in values if v not in (None, "")}
+    return found.pop() if len(found) == 1 else None
+
+
+def _names(text: str | None) -> str | None:
+    """A comma-separated list, such as IRIS's "'C II 1335,O IV 1401'", tidied for display."""
+    names = [n.strip().strip("'\"").strip() for n in (text or "").split(",")]
+    return ", ".join(n for n in names if n) or None
+
+
+def hcr_slit(e: dict, instrument: str, start: datetime, end: datetime) -> Slit:
+    """A raster's size and details. Anything the record does not give stays None."""
+    width = float(e["xFov"] if e.get("raster_fovx") is None else e["raster_fovx"])
+    height = float(e["yFov"] if e.get("raster_fovy") is None else e["raster_fovy"])
+    groups = e.get("groups") or []
     study = STUDY.search(e.get("descriptions") or "")
+    rasters = _agreed(g.get("numrasters") for g in groups)
+    count = int(rasters) if rasters else None
+
+    if instrument == "IRIS":
+        raster = next((g for g in groups if g.get("group_name") == "Raster"), {})
+        planned = [raster.get("cadence_avg_asrun"), raster.get("cadence_avg_planned")]
+        seconds = next((v for v in planned if v not in (None, "")), None)
+        lines = _names(e.get("spectral_window_names"))
+        mode = "sit_and_stare" if width == 0 else "raster"
+    else:  # EIS
+        # The observation's length shared out between its rasters; one raster has no such time.
+        seconds = (end - start).total_seconds() / count if count and count >= 2 else None
+        wavelengths = dict.fromkeys(g["wave_string"] for g in groups if g.get("wave_string"))
+        lines = ", ".join(wavelengths) or None
+        if width == 0 or (count == 1 and width <= NARROW_SLIT):
+            mode = "sit_and_stare"
+        elif count is not None and count >= 2:
+            mode = "raster"
+        else:  # one raster wider than a narrow slit: the record cannot tell
+            mode = None
+
     return Slit(
-        width=float(e["xFov"] if width is None else width),
-        height=float(e["yFov"] if height is None else height),
-        seconds=seconds,
+        width=width,
+        height=height,
+        mode=mode,
+        seconds=float(seconds) if seconds else None,
         lines=lines,
         study=study[1] if study else None,
         url=e.get("parentUrl") or None,

@@ -30,9 +30,10 @@ def at(minutes):
     return T + timedelta(minutes=minutes)
 
 
-def raster(a, b, x, y, width, height, seconds=None, lines=None):
+def raster(a, b, x, y, width, height, seconds=None, lines=None, mode=None):
     """A raster covering x, y, with the area used for observed set wide, as HCR does."""
-    slit = Slit(width, height, seconds, lines)
+    mode = mode or ("sit_and_stare" if width == 0 else "raster")
+    slit = Slit(width, height, mode=mode, seconds=seconds, lines=lines)
     return Window(at(a), at(b), x, y, 400, 400, slit=slit)
 
 
@@ -106,23 +107,60 @@ def test_instruments_without_a_slit_have_no_details():
     assert (r.slit_checked, r.slit_distance, r.slit_mode) == (None, None, None)
 
 
-def test_iris_sample_is_read_with_its_sit_and_stare_and_details():
-    events = json.loads((SAMPLES / "hcr_iris.json").read_bytes())["Events"]
-    windows = sources.parse_hcr(events, "IRIS")
-    assert len(windows) == 3
-    sit = windows[1].slit
-    assert (sit.width, sit.height, sit.seconds) == (0, pytest.approx(119.35), 1.0)
-    assert sit.lines == "C II, Mg II h/k"
-    assert sit.url.startswith("https://www.lmsal.com/")
-    assert windows[0].slit.seconds == 64
-    assert windows[2].slit.seconds == 400
+def sample_events(name):
+    return json.loads((SAMPLES / f"hcr_{name}.json").read_bytes())["Events"]
 
 
-def test_eis_sample_has_its_study_and_no_time_per_raster():
-    events = json.loads((SAMPLES / "hcr_eis.json").read_bytes())["Events"]
-    first = sources.parse_hcr(events, "EIS")[0].slit
-    assert (first.study, first.seconds, first.lines) == ("COMSCI_AR1", None, None)
-    assert first.width == pytest.approx(239.616)
+def test_iris_sample_values_from_the_registry():
+    windows = sources.parse_hcr(sample_events("iris"), "IRIS")
+    assert [w.slit.mode for w in windows] == ["raster", "sit_and_stare", "raster"]
+    # The Raster group's average time per raster; for a sit-and-stare, per exposure.
+    assert [w.slit.seconds for w in windows] == [
+        pytest.approx(1084.36, abs=0.01),
+        pytest.approx(31.23, abs=0.01),
+        pytest.approx(12631.2, abs=0.01),
+    ]
+    assert windows[1].slit.width == 0 and windows[1].slit.height == pytest.approx(119.35)
+    assert windows[1].slit.lines.startswith("C I 1354, C I 1356, C II 1335")
+    assert windows[2].slit.lines == (
+        "C II 1335, C II 1336, Fe II 1406, Mg II k 2796, Ni II 1335, O IV 1401, O IV 1405, "
+        "S I 1334, S I 1402, S IV 1405, S IV 1406, Si IV 1403"
+    )
+    assert windows[0].slit.url.startswith("https://www.lmsal.com/")
+    assert windows[0].slit.study is None
+
+
+def test_eis_sample_values_from_the_registry():
+    first, narrow, sit = (w.slit for w in sources.parse_hcr(sample_events("eis"), "EIS"))
+    # 3208 seconds shared by 7 rasters; the repeated FeXII is listed once.
+    assert (first.mode, first.seconds) == ("raster", pytest.approx(3208 / 7))
+    assert first.lines == (
+        "FeXV, OIV, SiVII, FeXXIII, FeXVI, SiX, FeXVII, FeXXII, OV, FeXIII, NiXVI, "
+        "FeXII, FeXI, CaXV"
+    )
+    assert first.study == "COMSCI_AR1"
+    assert (narrow.mode, narrow.seconds, narrow.study) == ("sit_and_stare", None, "default_study")
+    assert (sit.mode, sit.seconds, sit.lines) == (
+        "sit_and_stare",
+        None,
+        "OIV, MgVII, FeXIV, FeXVII, MgVI, FeXXIII",
+    )
+
+
+def test_missing_groups_leave_details_empty_and_keep_the_window():
+    events = sample_events("eis")
+    for event in events:
+        event.pop("groups")
+    (window,) = sources.parse_hcr(events[2:], "EIS")
+    assert (window.slit.mode, window.slit.seconds, window.slit.lines) == (None, None, None)
+    assert window.slit.width == 2  # still known from the record itself
+
+
+def test_one_eis_raster_wider_than_a_narrow_slit_has_no_mode():
+    events = sample_events("eis")[2:]
+    events[0] = events[0] | {"xFov": 40}
+    (window,) = sources.parse_hcr(events, "EIS")
+    assert (window.slit.width, window.slit.mode, window.slit.seconds) == (40, None, None)
 
 
 def test_the_api_and_csv_only_have_details_for_iris_and_eis():
@@ -247,8 +285,9 @@ def test_reload_fills_in_details_and_keeps_every_result(sessions, archive):
         math.hypot(816 - 813.2394, 324 - 223.9923 - 119.35 / 2), abs=1e-3
     )
     assert rows[4].slit_distance is None and rows[4].slit_checked is True
-    assert rows[1].slit_lines == "C II, Si IV, Mg II h/k, Mg II w s"
-    assert rows[1].slit_seconds == 64
+    assert rows[1].slit_lines.startswith("C I 1354, C I 1356")
+    assert rows[1].slit_seconds == pytest.approx(1084.36, abs=0.01)
+    assert rows[3].slit_seconds == pytest.approx(31.23, abs=0.01)
 
 
 def test_reload_leaves_other_instruments_alone(sessions, archive):

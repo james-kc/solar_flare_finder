@@ -59,7 +59,7 @@ def _nearest_slit(result, flare: SolarFlare, start, end, windows: list[Window]) 
     best = min(candidates, key=key)
     details = best.slit
     result.slit_distance = slit_distance(best, flare)
-    result.slit_mode = "sit_and_stare" if details.width == 0 else "raster"
+    result.slit_mode = details.mode
     result.slit_seconds = details.seconds
     result.slit_lines = details.lines
     result.slit_study = details.study

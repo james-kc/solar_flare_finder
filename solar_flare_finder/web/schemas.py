@@ -29,11 +29,19 @@ class ObservationOut(BaseModel):
         description="IRIS and EIS only. Arcsec from the flare's position to the nearest edge "
         "of the raster that was closest, 0 if inside. Null if unknown"
     )
-    slit_mode: str | None = Field(description="IRIS and EIS only: sit_and_stare or raster")
-    slit_seconds: float | None = Field(
-        description="IRIS only so far: seconds per raster, from the observation's goal"
+    slit_mode: str | None = Field(
+        description="IRIS and EIS only: sit_and_stare or raster. Null when the registry "
+        "cannot tell, which for EIS is one raster wider than 2 arcsec"
     )
-    slit_lines: str | None = Field(description="IRIS only: spectral lines, comma separated")
+    slit_seconds: float | None = Field(
+        description="IRIS: time per raster from the registry, or per exposure for a "
+        "sit-and-stare. EIS: the observation's length divided by its number of rasters, "
+        "only for 2 or more rasters. Null otherwise"
+    )
+    slit_lines: str | None = Field(
+        description="IRIS: the spectral windows. EIS: the wavelengths of the study. "
+        "Comma separated. Null if the registry does not list them"
+    )
     slit_study: str | None = Field(description="EIS only: the study name")
     slit_url: str | None = Field(description="IRIS and EIS: the observation's page")
 

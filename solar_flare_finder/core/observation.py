@@ -15,8 +15,10 @@ class Slit:
     width: float
     """Arcsec. 0 for a sit-and-stare, which stays on one point."""
     height: float
+    mode: str | None = None
+    """"sit_and_stare" or "raster", or None when the record cannot tell."""
     seconds: float | None = None
-    """Time per raster, or None when the source does not say."""
+    """Time per raster (per exposure for a sit-and-stare), or None when the record does not say."""
     lines: str | None = None
     study: str | None = None
     url: str | None = None
