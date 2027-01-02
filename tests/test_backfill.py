@@ -6,6 +6,7 @@ import urllib.error
 from collections import Counter
 from datetime import datetime, timedelta
 from http.client import IncompleteRead
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -13,7 +14,7 @@ from sqlalchemy import select
 
 from solar_flare_finder import cli
 from solar_flare_finder.core import InstrumentSpec, Window
-from solar_flare_finder.instruments import sources
+from solar_flare_finder.instruments import rhessi, sources
 from solar_flare_finder.instruments.base import Instrument
 from solar_flare_finder.pipeline import build_flare_list as flares
 from solar_flare_finder.pipeline import update
@@ -251,9 +252,14 @@ def test_loading_every_position_is_slow_too(internet, tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "build_flare_list", lambda session: 2)
     monkeypatch.setenv("SFF_DATABASE", str(tmp_path / "test.db"))
     save(open_database(), "2013-11-05", "2014-02-01")
+    sample = Path(__file__).parent / "samples/hessi_flare_list.txt"
+    internet.replies["hessi_flare_list"] = sample.read_bytes()
     monkeypatch.setattr("sys.argv", ["solar-flare-finder", "flares"])
+    rhessi._flare_list.cache_clear()
     cli.main()
-    assert internet.asked == ["positions 2013-11", "positions 2014-02"]
+    rhessi._flare_list.cache_clear()
+    assert internet.asked[0].endswith("hessi_flare_list.txt")
+    assert internet.asked[1:] == ["positions 2013-11", "positions 2014-02"]
     assert internet.gaps(LMSAL) == [60]
 
 

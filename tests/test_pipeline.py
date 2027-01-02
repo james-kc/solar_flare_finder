@@ -1,9 +1,11 @@
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select
 
 from solar_flare_finder.core import InstrumentSpec, Window
+from solar_flare_finder.instruments import rhessi
 from solar_flare_finder.instruments.base import Instrument, NoData
 from solar_flare_finder.pipeline import build_flare_list as flares
 from solar_flare_finder.pipeline import update
@@ -105,6 +107,88 @@ def test_hek_position_survives_a_new_report(sessions):
     save(sessions, row())
     with sessions() as session:
         assert session.scalar(select(Flare.hpc_x)) == 1.0
+
+
+UNPLACED = {"hpc_x": None, "hpc_y": None, "position_source": None}
+XRS = {"hpc_x": 300.0, "hpc_y": 0.0, "position_source": "XRS"}
+# In the sample, two RHESSI flares peak during the flare in row(). This is the closer one.
+RHESSI = (71, -227, "RHESSI")
+SAMPLE = (Path(__file__).parent / "samples/hessi_flare_list.txt").read_bytes()
+
+
+@pytest.fixture
+def daily(sessions, monkeypatch):
+    """Run the daily update with these rows from NOAA, and return the position of each flare."""
+
+    def run_daily(*rows, rhessi_list=SAMPLE, hek=()):
+        def fetch(url):
+            if isinstance(rhessi_list, Exception):
+                raise rhessi_list
+            return rhessi_list
+
+        monkeypatch.setattr(update, "build_flare_list", lambda session: save(sessions, *rows) or 0)
+        monkeypatch.setattr(flares, "hek_positions", lambda start, end: list(hek))
+        monkeypatch.setattr(update, "INSTRUMENTS", {})
+        monkeypatch.setattr(update, "RECHECK", timedelta(days=36500) if hek else update.RECHECK)
+        monkeypatch.setattr(rhessi, "fetch", fetch)
+        rhessi._flare_list.cache_clear()
+        update.update(sessions)
+        with sessions() as session:
+            stored = session.scalars(select(Flare).order_by(Flare.id)).all()
+            return [(f.hpc_x, f.hpc_y, f.position_source) for f in stored]
+
+    yield run_daily
+    rhessi._flare_list.cache_clear()
+
+
+def number_of_results(sessions):
+    with sessions() as session:
+        return len(session.scalars(select(Observation)).all())
+
+
+def test_rhessi_comes_after_hek_and_swpc_but_before_xrs(daily):
+    hours = timedelta(hours=3)
+    times = {k: row()[k] + hours for k in ("flare_start", "flare_peak", "flare_end")}
+    rows = [row(1, **UNPLACED), row(2, **XRS), row(3), row(4, **UNPLACED | times)]
+    unknown = (None, None, None)
+    assert daily(*rows) == [RHESSI, RHESSI, (50, 10, "SWPC"), unknown]
+    swpc = [row(1), *rows[1:]]
+    assert daily(*swpc) == [(50, 10, "SWPC"), RHESSI, (50, 10, "SWPC"), unknown]
+    hek = (1, 2, "HEK")
+    assert daily(*rows, hek=[(PEAK, 1, 2)]) == [hek, hek, hek, unknown]
+    assert daily(*rows) == [hek, hek, hek, unknown]
+
+
+@pytest.mark.parametrize("before", [UNPLACED, XRS])
+def test_a_second_daily_update_keeps_rhessi_positions_and_results(sessions, daily, before):
+    save(sessions, row(**before))
+    run(sessions, Fake())
+    assert daily(row(**before)) == [RHESSI]
+    assert number_of_results(sessions) == 0  # the position changed
+    run(sessions, Fake())
+    assert daily(row(**before)) == [RHESSI]
+    assert number_of_results(sessions) == 1
+
+
+def test_the_same_position_from_a_better_source_keeps_the_results(sessions, daily):
+    same = row(hpc_x=71.0, hpc_y=-227.0, position_source="XRS")
+    save(sessions, same)
+    run(sessions, Fake())
+    assert daily(same) == [RHESSI]
+    assert daily(same, hek=[(PEAK, 71.0, -227.0)]) == [(71, -227, "HEK")]
+    assert number_of_results(sessions) == 1
+
+
+@pytest.mark.parametrize("problem", [OSError("server down"), b"<html>Closed</html>"])
+def test_nothing_is_lost_without_the_rhessi_list(sessions, daily, problem):
+    rows = [row(1, **UNPLACED), row(2, **XRS), row(3, **UNPLACED)]
+    placed = daily(*rows)
+    run(sessions, Fake())
+    assert daily(*rows, rhessi_list=problem) == placed
+    assert number_of_results(sessions) == 3
+    with sessions() as session:
+        assert session.get(UpdateRun, "RHESSI_POSITIONS").error
+        assert not session.get(UpdateRun, "FLARES").error
 
 
 def test_flares_dropped_by_noaa_are_removed_but_not_most_of_them(sessions):

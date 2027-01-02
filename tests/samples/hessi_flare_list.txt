@@ -1,0 +1,54 @@
+HESSI Flare List  (generated 14-Sep-2022 13:55)
+
+Total # flares: 104036  Time range: 12-Feb-2002 02:15:24.000 - 30-Mar-2018 05:23:20.000
+ 
+    Flare     Start time        Peak      End      Dur   Peak     Total      Energy X Pos Y Pos Radial   AR              Flags               
+                                                     s    c/s    Counts         keV  asec  asec   asec                                       
+
+  2022720 27-Feb-2002 13:39:04 13:44:54 13:53:52   888    100    213806        6-12   126  -424    442    0  A1 PE PS Q1                       
+  2022743 27-Feb-2002 23:57:00 00:04:10 00:04:12   432   1592   1277748       25-50   924  -314    976 9830  A1 P1 Q1 SE                       
+  2042101 21-Apr-2002 00:39:16 01:32:02 01:32:40  32042345142-214748364     100-300   959  -235    988 9906  a0 a1 A3 GD P1 PE Q3 SE           
+  2070528  5-Jul-2002 12:50:36 12:58:38 13:08:00  1044     98    382632        6-12     0     0      0    0  A1 DF ES P1 Q3 SE                 
+ 13110845  9-Nov-2013 00:05:32 00:11:34 00:40:08  2076   2677   9885438       12-25  -936  -279    977 1893  A0 P1 PE Q2 SE                    
+ 13110921  9-Nov-2013 06:22:04 06:31:22 06:34:32   748   3340   7076240       25-50    71  -227    238 1890  A0 P1 PE Q1                       
+ 13110923  9-Nov-2013 06:34:32 06:38:06 07:09:44  2112   3697   9969694       12-25    85  -234    249 1890  A0 DR EE P1 PE Q3                 
+
+Notes: 
+  Note that only events with non-zero position and energy range not equal to 3-6 keV are confirmed as solar sources.
+  Events which have no position and show up mostly in the front detectors, but were not able to be imaged 
+    are flagged as "PS".
+  Events which do not have valid position are only confirmed to be non-solar if the NS flag is set.
+  Peak Rate:  peak counts/second in energy range 6-12 keV, averaged over active collimators, including background.
+  Total Counts:  counts in energy range 6-12 keV integrated over duration of flare summed over all subcollimators,
+    including background.
+  Energy:  the highest energy band in which the flare was observed.
+  Radial Distance:  distance from Sun center
+  Quality Codes: Qn, where n is the total number of data gap, SAA, particle, eclipse or decimation flags set for event.
+    n ranges from 0 to 11.  Use care when analyzing the data when the quality is not zero.
+
+Flare Flag Codes: 
+  a0 - In attenuator state 0 (None) sometime during flare
+  a1 - In attenuator state 1 (Thin) sometime during flare
+  a2 - In attenuator state 2 (Thick) sometime during flare
+  a3 - In attenuator state 3 (Both) sometime during flare
+  An - Attenuator state (0=None, 1=Thin, 2=Thick, 3=Both) at peak of flare
+  DF - Front segment counts were decimated sometime during flare
+  DR - Rear segment counts were decimated sometime during flare
+  ED - Spacecraft eclipse (night) sometime during flare
+  EE - Flare ended in spacecraft eclipse (night)
+  ES - Flare started in spacecraft eclipse (night)
+  FE - Flare ongoing at end of file
+  FR - In Fast Rate Mode
+  FS - Flare ongoing at start of file
+  GD - Data gap during flare
+  GE - Flare ended in data gap
+  GS - Flare started in data gap
+  MR - Spacecraft in high-latitude zone during flare
+  NS - Non-solar event
+  PE - Particle event: Particles are present
+  PS - Possible Solar Flare; in front detectors, but no position
+  Pn - Position Quality: P0 = Position is NOT valid, P1 = Position is valid
+  Qn - Data Quality: Q0 = Highest Quality, Q11 = Lowest Quality
+  SD - Spacecraft was in SAA sometime during flare
+  SE - Flare ended when spacecraft was in SAA
+  SS - Flare started when spacecraft was in SAA
