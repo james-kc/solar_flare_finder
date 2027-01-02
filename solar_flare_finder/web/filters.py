@@ -154,7 +154,10 @@ class Search(BaseModel):
             )
             if INSTRUMENTS[name].spec.detections_only:
                 # A flare list gives no number, so its listed flares sort above the rest.
-                column = case((Observation.flare_flag.is_(True), 1))
+                # Hidden ones sort with the flares that were not seen, below the rest.
+                column = case(
+                    (Observation.flare_flag.is_(True), 1), (Observation.hidden.is_(True), 0)
+                )
             else:
                 column = case(
                     # Snapshot instruments have no fraction, so they sort by number of

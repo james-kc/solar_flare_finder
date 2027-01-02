@@ -96,6 +96,7 @@ thead th { font-size: .85rem; font-weight: 500; color: var(--muted); } tbody th 
 .v.unknown, .unchecked { color: var(--faint); } .short { display: none; }
 /* In a flare list: an indigo tint, never teal, because teal means coverage. */
 .v.listed { background: var(--tint); color: var(--accent); border: 1px solid var(--accent); }
+.v.stix-hidden { background: repeating-linear-gradient(-45deg, var(--line) 0 3px, transparent 3px 7px); color: var(--muted); }
 .tag { display: inline-block; margin-top: .25rem; padding: .02rem .45rem; border: 1px solid var(--accent); border-radius: 4px; font-size: .78rem; color: var(--accent); background: var(--tint); }
 .lists { display: block; }
 .lists div { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); gap: .2rem .9rem; align-items: baseline; padding: .4rem 0; border-top: 1px solid var(--line); }

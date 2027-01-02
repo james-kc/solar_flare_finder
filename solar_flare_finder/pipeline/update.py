@@ -5,12 +5,15 @@ from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 
 from solar_flare_finder.core import SolarFlare
+from solar_flare_finder.core.constants import DETECTION_LISTS
 from solar_flare_finder.core.matching import (
+    HIDDEN_SOURCES,
     LIST_TOLERANCE,
     flare_list_result,
+    hidden_from_spacecraft,
     listed_flares,
     match,
 )
@@ -21,7 +24,12 @@ from solar_flare_finder.instruments.base import Instrument, NoData
 from solar_flare_finder.instruments.sources import Pace, ServerError, ServerStopped, slowly
 from solar_flare_finder.storage.models import Flare, Observation, ObservationWindow, UpdateRun
 
-from .build_flare_list import build_flare_list, update_positions, update_rhessi_positions
+from .build_flare_list import (
+    arcsec_to_heliographic,
+    build_flare_list,
+    update_positions,
+    update_rhessi_positions,
+)
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +44,7 @@ RESULT_FIELDS = (
     "frac_obs_rise",
     "frac_obs_fall",
     "flare_flag",
+    "hidden",
     "images",
 )
 
@@ -136,8 +145,26 @@ def observe_list(session, instrument: Instrument, flares: list[Flare]) -> None:
         detections = [d.peak for d in rows if d.visible_from_earth is True]
         listed = {near[i].id for i in listed_flares([f.flare_peak for f in near], detections)}
     for f in flares:
-        store(session, f, spec.code, flare_list_result(f.flare_peak, spec, f.id in listed))
+        is_listed = f.id in listed
+        hidden = not is_listed and behind(f, instrument)
+        store(session, f, spec.code, flare_list_result(f.flare_peak, spec, is_listed, hidden))
     session.commit()
+
+
+def behind(flare: Flare, instrument: Instrument) -> bool:
+    """Whether a flare was behind the Sun as seen from the spacecraft, by more than its error.
+
+    Only for positions in HIDDEN_SOURCES. Between list rows, the spacecraft's place is interpolated.
+    """
+    error = HIDDEN_SOURCES.get(flare.position_source)
+    if error is None or flare.hpc_x is None:
+        return False
+    where = arcsec_to_heliographic(flare.flare_peak, flare.hpc_x, flare.hpc_y, error)
+    craft = instrument.spacecraft(flare.flare_peak)
+    if where is None or craft is None:
+        return False
+    lon, lat, error_deg = where
+    return hidden_from_spacecraft((lon, lat), craft, error_deg)
 
 
 def decided_until(session, code: str) -> datetime | None:
@@ -147,10 +174,13 @@ def decided_until(session, code: str) -> datetime | None:
 
 
 def settled(code: str, decided: datetime | None):
-    """Results that need no more work. For a flare list, an unknown after its last day is not."""
+    """Results that need no more work. For a flare list, an unknown after its last day is not,
+    and neither is one stored before "hidden" was worked out."""
     stale = Observation.status == UNKNOWN
     if decided is not None:
         stale = and_(stale, Flare.flare_peak > decided)
+    if code in DETECTION_LISTS:
+        stale = or_(stale, and_(Observation.status == UNKNOWN, Observation.hidden.is_(None)))
     return and_(Observation.instrument == code, ~stale)
 
 

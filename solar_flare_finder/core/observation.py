@@ -48,6 +48,8 @@ class InstrumentObservation:
     frac_obs_rise: float | None = None
     frac_obs_fall: float | None = None
     flare_flag: bool | None = None
+    hidden: bool | None = None
+    """STIX only: behind the Sun as seen from Solar Orbiter, so it is not in the list either."""
     images: int | None = None
     """How many separate images were taken, or None if there were none to count."""
     spans: list = field(default_factory=list)

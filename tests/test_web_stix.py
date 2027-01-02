@@ -14,13 +14,19 @@ from solar_flare_finder.web.app import app, sessions
 client = TestClient(app)
 DAY = datetime(2024, 3, 1, 12)
 PEAK = DAY
-IDS = (9001, 9002, 9003)
+IDS = (9001, 9002, 9003, 9004)
+HIDDEN_DAY = "2024-03-03"  # the day of flare 9004, hidden from STIX
 
 
 @pytest.fixture(scope="module", autouse=True)
 def stix_flares():
-    """One listed flare, one unknown and one before STIX began."""
-    peaks = {9001: DAY, 9002: DAY + timedelta(days=1), 9003: datetime(2020, 6, 1, 12)}
+    """One listed flare, one unknown, one before STIX began and one hidden from STIX."""
+    peaks = {
+        9001: DAY,
+        9002: DAY + timedelta(days=1),
+        9003: datetime(2020, 6, 1, 12),
+        9004: DAY + timedelta(days=2),
+    }
     with sessions() as session:
         for id, peak in peaks.items():
             row = flare_row(
@@ -35,6 +41,11 @@ def stix_flares():
             Observation(flare_id=9002, instrument="STIX", status="unknown", flare_flag=False)
         )
         session.add(Observation(flare_id=9003, instrument="STIX", status="not_operational"))
+        session.add(
+            Observation(
+                flare_id=9004, instrument="STIX", status="unknown", flare_flag=False, hidden=True
+            )
+        )
         session.commit()
     yield
     with sessions() as session:
@@ -132,3 +143,34 @@ def test_the_recheck_marker_is_shown_nowhere_and_rhessi_note_stays_rhessi():
         with sessions() as session:
             session.query(UpdateRun).filter(UpdateRun.source == "STIX list").delete()
             session.commit()
+
+
+def test_the_table_and_key_show_hidden_from_stix_with_words_for_screen_readers():
+    page = client.get(f"/?start={HIDDEN_DAY}&end={HIDDEN_DAY}&sort=-peak").text
+    assert (
+        '<span class="v stix-hidden">hidden<span class="hidden"> from STIX</span></span>' in page
+    )
+    key = client.get("/?start=2024-03-01&end=2024-03-03").text
+    assert '<span class="v stix-hidden">hidden</span> behind the Sun as seen from Solar Orbiter' in key
+
+
+def test_api_csv_and_flare_page_use_hidden_and_never_a_share():
+    (stix,) = [
+        o for o in client.get("/api/flares/9004").json()["observations"] if o["instrument"] == "STIX"
+    ]
+    assert stix["status"] == "hidden" and stix["frac_obs"] is None
+    header, *rows = client.get(f"/flares.csv?start={HIDDEN_DAY}&end={HIDDEN_DAY}").text.splitlines()
+    columns = header.split(",")
+    by_id = {r.split(",")[0]: r.split(",") for r in rows}
+    assert by_id["9004"][columns.index("STIX_status")] == "hidden"
+    page = client.get("/flares/9004").text
+    assert "<dd>hidden from STIX</dd>" in page
+    assert "on the far side of the Sun as seen from Solar Orbiter" in page
+
+
+def test_a_hidden_flare_is_not_observed_by_stix_and_sorts_with_the_unseen():
+    found = client.get(f"/api/flares?observed_by=STIX&start={HIDDEN_DAY}&end={HIDDEN_DAY}").json()
+    assert found["total"] == 0  # observed_by=STIX means listed only
+    # Sorted by STIX, hidden flares come before listed ones, and unknown ones last.
+    page = client.get(f"/?start=2024-03-01&end={HIDDEN_DAY}&sort=STIX").text
+    assert page.index("/flares/9004") < page.index("/flares/9001") < page.index("/flares/9002")

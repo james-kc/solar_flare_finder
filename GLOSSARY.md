@@ -12,6 +12,10 @@ _Avoid_: Detected, seen
 The STIX team's science flare list names this flare. The list shows detections, not observing time, so it gives no share of the flare. A flare that is not in the list is unknown, which is different from "not observed".
 _Avoid_: Observed by STIX, seen by STIX
 
+**Hidden from STIX**:
+The flare was on the far side of the Sun as seen from Solar Orbiter, by more than its position's error, so STIX could not have seen it and did not list it. Worked out from positions, and only when they are good enough. Flares near the edge stay unknown.
+_Avoid_: Not observed by STIX, behind the Sun
+
 **Unknown**:
 The site cannot tell whether the instrument observed the flare, for example because its data has not been loaded or published.
 _Avoid_: Not observed, missing
