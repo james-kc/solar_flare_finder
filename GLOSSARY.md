@@ -9,7 +9,7 @@ The instrument took data at some time between the flare's start and end, with th
 _Avoid_: Detected, seen
 
 **In the STIX flare list**:
-The STIX team's science flare list names this flare. The list shows detections, not observing time, so it gives no share of the flare. A flare that is not in the list is unknown, not not observed.
+The STIX team's science flare list names this flare. The list shows detections, not observing time, so it gives no share of the flare. A flare that is not in the list is unknown, which is different from "not observed".
 _Avoid_: Observed by STIX, seen by STIX
 
 **Unknown**:
