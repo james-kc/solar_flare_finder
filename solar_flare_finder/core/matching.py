@@ -1,5 +1,6 @@
 """Decide whether an instrument observed a flare. Shared by every instrument."""
 
+import math
 from datetime import datetime, timedelta
 from itertools import pairwise
 
@@ -33,6 +34,48 @@ def flare_period(
 
 
 def match(flare: SolarFlare, spec: InstrumentSpec, windows: list[Window]) -> InstrumentObservation:
+    result = _match(flare, spec, windows)
+    if spec.has_slit:
+        result.slit_checked = True
+        period = flare_period(flare.start, flare.peak, flare.end)
+        if period and result.status != NOT_OPERATIONAL:
+            _nearest_slit(result, flare, *period, windows)
+    return result
+
+
+def _nearest_slit(result, flare: SolarFlare, start, end, windows: list[Window]) -> None:
+    """Describe the raster that was closest to the flare, then the one overlapping it longest.
+
+    Only rasters during the flare count. Unlike observed, this does not need the flare to be inside.
+    """
+    candidates = [w for w in windows if w.slit and w.start < end and w.end > start]
+    if not candidates:
+        return
+
+    def key(w):
+        overlap = min(w.end, end) - max(w.start, start)
+        return (slit_distance(w, flare) or 0, -overlap.total_seconds())
+
+    best = min(candidates, key=key)
+    details = best.slit
+    result.slit_distance = slit_distance(best, flare)
+    result.slit_mode = "sit_and_stare" if details.width == 0 else "raster"
+    result.slit_seconds = details.seconds
+    result.slit_lines = details.lines
+    result.slit_study = details.study
+    result.slit_url = details.url
+
+
+def slit_distance(window: Window, flare: SolarFlare) -> float | None:
+    """Arcsec from the flare to the nearest edge of the raster, 0 inside. None if unknown."""
+    if window.full_sun or flare.loc_x is None or flare.loc_y is None:
+        return None
+    dx = max(abs(flare.loc_x - window.xcen) - window.slit.width / 2, 0)
+    dy = max(abs(flare.loc_y - window.ycen) - window.slit.height / 2, 0)
+    return math.hypot(dx, dy)
+
+
+def _match(flare: SolarFlare, spec: InstrumentSpec, windows: list[Window]) -> InstrumentObservation:
     peak = flare.peak
     if not spec.operating(peak):
         return InstrumentObservation(NOT_OPERATIONAL)

@@ -10,7 +10,7 @@ LAST_FILTERGRAM = datetime(2016, 2, 27)
 
 
 class EIS(Instrument):
-    spec = InstrumentSpec("EIS", "Hinode", LAUNCH, None, needs_pointing=True)
+    spec = InstrumentSpec("EIS", "Hinode", LAUNCH, None, needs_pointing=True, has_slit=True)
 
     def windows(self, start, end):
         return hcr_windows("EIS", start, end)

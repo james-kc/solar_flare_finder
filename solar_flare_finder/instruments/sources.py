@@ -16,7 +16,7 @@ from http.client import HTTPException
 import numpy as np
 from scipy.io import readsav
 
-from solar_flare_finder.core import Window
+from solar_flare_finder.core import Slit, Window
 from solar_flare_finder.core.utils import now
 
 from .base import NoData, days
@@ -213,8 +213,35 @@ def parse_hcr(events: list[dict], instrument: str) -> list[Window]:
         start, end = (datetime.fromisoformat(e[k]) for k in ("startTime", "stopTime"))
         position = [e.get(k) for k in ("xCen", "yCen", "xFov", "yFov")]
         if start < end <= start + MAX_OBSERVATION and None not in position:
-            out.append(Window(start, end, *map(float, position)))
+            out.append(Window(start, end, *map(float, position), slit=hcr_slit(e)))
     return out
+
+
+# The raster's own size, which for IRIS is smaller than xFov, the area used for observed.
+RASTER_GOAL = re.compile(r"\d+(?:\.\d+)?x\d+(?:\.\d+)?\s+(\d+(?:\.\d+)?)s\b(.*)")
+LINES_END = re.compile(r"\s+(?:Deep x|SJI cadence|FUV|Spatial x|Spectral x)")
+STUDY = re.compile(r"STUD_ACR:\s*(\S+)")
+
+
+def hcr_slit(e: dict) -> Slit:
+    """A raster's size and details. Some goals give the time per raster and the lines in order."""
+    width = e.get("raster_fovx")
+    height = e.get("raster_fovy")
+    goal = e.get("goal") or ""
+    seconds = lines = None
+    if match := RASTER_GOAL.search(goal):
+        seconds = float(match[1])
+        names = LINES_END.split(" " + match[2].strip())[0].split("  ")
+        lines = ", ".join(n.strip() for n in names if n.strip()) or None
+    study = STUDY.search(e.get("descriptions") or "")
+    return Slit(
+        width=float(e["xFov"] if width is None else width),
+        height=float(e["yFov"] if height is None else height),
+        seconds=seconds,
+        lines=lines,
+        study=study[1] if study else None,
+        url=e.get("parentUrl") or None,
+    )
 
 
 def hcr_windows(instrument: str, start: datetime, end: datetime) -> list[Window]:

@@ -31,6 +31,12 @@ def main() -> None:
         command.add_argument("--start", type=datetime.fromisoformat, default=datetime(1995, 1, 1))
         command.add_argument("--end", type=datetime.fromisoformat, default=now())
 
+    reload = commands.add_parser(
+        "reload-slits", help="add where the IRIS and EIS slits were, to results stored without it"
+    )
+    reload.add_argument("--start", type=datetime.fromisoformat, default=datetime(1995, 1, 1))
+    reload.add_argument("--end", type=datetime.fromisoformat, default=now())
+
     export = commands.add_parser("export", help="write the whole catalogue as CSV")
     export.add_argument("file")
     args = parser.parse_args()
@@ -49,6 +55,8 @@ def main() -> None:
             logging.info("%d positions", update_positions(session, args.start, args.end))
     elif args.command == "backfill":
         pipeline.backfill(sessions, args.start, args.end, args.instrument)
+    elif args.command == "reload-slits":
+        pipeline.reload_slits(sessions, args.start, args.end)
     elif args.command == "export":
         from solar_flare_finder.web.filters import Search, csv_lines
 

@@ -91,6 +91,16 @@ class Observation(Base):
     # NULL for scans, for instruments that do not take separate images, and in older results
     images = Column(Integer, nullable=True)
 
+    # IRIS and EIS only. slit_checked is NULL for results stored before these details existed,
+    # which "reload-slits" fills in. After that, a NULL distance means it is unknown.
+    slit_checked = Column(Boolean, nullable=True)
+    slit_distance = Column(Float, nullable=True)  # arcsec; 0 inside the raster
+    slit_mode = Column(String, nullable=True)  # sit_and_stare or raster
+    slit_seconds = Column(Float, nullable=True)  # time per raster
+    slit_lines = Column(String, nullable=True)
+    slit_study = Column(String, nullable=True)  # EIS study name
+    slit_url = Column(String, nullable=True)
+
     flare = relationship("Flare", back_populates="observations")
 
     __table_args__ = (

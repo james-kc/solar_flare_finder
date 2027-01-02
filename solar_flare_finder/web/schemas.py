@@ -20,6 +20,22 @@ class ObservationOut(BaseModel):
         description="XRT, SOT and EIT only: images taken during the flare. "
         "Null if there were none, only scans, or they were not counted"
     )
+    slit_checked: bool | None = Field(
+        description="IRIS and EIS only, null for other instruments. Null: not worked out yet, "
+        "so the other slit fields are not known. True: worked out, and a null slit_distance "
+        "means the distance is unknown"
+    )
+    slit_distance: float | None = Field(
+        description="IRIS and EIS only. Arcsec from the flare's position to the nearest edge "
+        "of the raster that was closest, 0 if inside. Null if unknown"
+    )
+    slit_mode: str | None = Field(description="IRIS and EIS only: sit_and_stare or raster")
+    slit_seconds: float | None = Field(
+        description="IRIS only so far: seconds per raster, from the observation's goal"
+    )
+    slit_lines: str | None = Field(description="IRIS only: spectral lines, comma separated")
+    slit_study: str | None = Field(description="EIS only: the study name")
+    slit_url: str | None = Field(description="IRIS and EIS: the observation's page")
 
 
 class FlareOut(BaseModel):
