@@ -633,3 +633,75 @@ def test_security_headers(path):
 def test_no_redirect_to_the_name_a_visitor_sent():
     reply = client.get("/about/", headers={"host": "evil.example"}, follow_redirects=False)
     assert reply.status_code == 404
+
+
+def test_shared_minutes():
+    """Instruments that both watched a flare but never at once, and overlapping periods."""
+    P = PEAK
+    rows = {
+        # IRIS then RHESSI: both observed, never together
+        101: [("IRIS", P - timedelta(minutes=12), P), ("RHESSI", P, P + timedelta(minutes=9))],
+        # 2 + 2 minutes together, in two separate periods
+        102: [
+            ("IRIS", P - timedelta(minutes=12), P + timedelta(minutes=2)),
+            ("RHESSI", P - timedelta(minutes=5), P - timedelta(minutes=3)),
+            ("RHESSI", P, P + timedelta(minutes=4)),
+        ],
+        # XRT images at P and P+3 min, each counted from a minute before to a minute after
+        103: [
+            ("IRIS", P - timedelta(minutes=12), P + timedelta(minutes=9)),
+            ("XRT", P, P + timedelta(milliseconds=1)),
+            ("XRT", P + timedelta(minutes=3), P + timedelta(minutes=3, milliseconds=1)),
+        ],
+    }
+
+    def ids(query):
+        found = client.get(f"/api/flares?{query}").json()["flares"]
+        return {f["id"] for f in found} & set(rows)
+
+    with sessions() as session:
+        for id, windows in rows.items():
+            ends = P - timedelta(minutes=12), P, P + timedelta(minutes=9)
+            session.add(Flare(**flare_row(id, *ends, "M1.0", 1e-5)))
+            session.flush()
+            for code in dict.fromkeys(code for code, _, _ in windows):
+                session.add(Observation(flare_id=id, instrument=code, status="observed"))
+            for code, start, end in windows:
+                session.add(ObservationWindow(flare_id=id, instrument=code, start=start, end=end))
+        session.commit()
+    try:
+        both = "observed_by=IRIS&observed_by=RHESSI"
+        assert ids(both) == {101, 102}
+        assert ids(f"{both}&shared_minutes=0") == {101, 102}
+        assert ids(f"{both}&shared_minutes=4") == {102}
+        assert ids(f"{both}&shared_minutes=4.5") == set()
+        assert ids("observed_by=IRIS&observed_by=XRT&shared_minutes=4") == {103}
+        assert ids("observed_by=IRIS&observed_by=XRT&shared_minutes=4.5") == set()
+        # Both options together: a rise coverage that no flare here has leaves none
+        assert ids(f"{both}&shared_minutes=4&min_rise_coverage=10") == set()
+        assert ids(f"{both}&shared_minutes=4&min_rise_coverage=0") == {102}
+        # One instrument: ignored, and the form says so
+        assert ids("observed_by=IRIS&shared_minutes=100") == {101, 102, 103}
+        assert "so it is ignored" in client.get("/?observed_by=IRIS&shared_minutes=100").text
+        # Out-of-range and non-finite values are refused, not crashes
+        for bad in ("inf", "1e300", "nan", "-1", "1441"):
+            assert client.get(f"/api/flares?{both}&shared_minutes={bad}").status_code == 422
+            assert client.get(f"/?{both}&shared_minutes={bad}").status_code == 422
+        # Fractions are accepted, and the form takes them too
+        assert ids(f"{both}&shared_minutes=4.5") == set()
+        assert 'step="any"' in client.get("/").text
+        # The note about unknown positions counts only flares that pass the shared time too
+        page = client.get(f"/?{both}&shared_minutes=4&position=centre").text
+        assert "1 more flare matches your other filters" in page
+        # Count, pages and CSV agree
+        api = client.get(f"/api/flares?{both}&shared_minutes=4&size=1&page=1").json()
+        assert api["total"] == 1 and [f["id"] for f in api["flares"]] == [102]
+        empty = client.get(f"/api/flares?{both}&shared_minutes=4&size=1&page=2").json()
+        assert empty["flares"] == []
+        lines = client.get(f"/flares.csv?{both}&shared_minutes=4").text.splitlines()
+        assert [line.split(",")[0] for line in lines[1:]] == ["102"]
+    finally:
+        with sessions() as session:
+            for id in rows:
+                session.delete(session.get(Flare, id))
+            session.commit()
