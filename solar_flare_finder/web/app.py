@@ -47,6 +47,7 @@ LABELS = {
     "position": "Position on the Sun",
     "exclude_approximate": "Leave out approximate positions",
     "min_coverage": "Minimum coverage",
+    "max_slit_distance": "Greatest slit distance",
     "observed_by": "Observed by",
     "sort": "Sort",
 }
@@ -111,6 +112,17 @@ def states(flare: Flare, codes: list[str]) -> dict[str, str]:
 
 
 templates.env.globals["states"] = states
+
+
+def safe_link(url: str | None) -> str | None:
+    """Only web addresses, so a stored link cannot run a script when it is clicked."""
+    try:
+        return url if url and urlsplit(url).scheme in ("http", "https") else None
+    except ValueError:  # not a real address
+        return None
+
+
+templates.env.globals["safe_link"] = safe_link
 sessions = open_database()
 
 
@@ -262,6 +274,7 @@ def search_page(request: Request, session: Db, page: PageNumber = 1):
             "errors": errors,
             "total": total,
             "unplaced": count_unplaced(session, search) if search else 0,
+            "slit_ignored": bool(search and search.slit_distance_ignored()),
             "flares": flares,
             "page": page,
             "pages": pages,

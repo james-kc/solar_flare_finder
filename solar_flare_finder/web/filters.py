@@ -21,6 +21,8 @@ Blank = BeforeValidator(lambda v: None if v == "" else v)
 POSITIONS = {"centre": (0, 480), "middle": (480, 831.38), "limb": (831.38, float("inf"))}
 
 CSV_BATCH = 1000
+# Arcsec. The Sun's radius is about 960, so no raster is this far from a flare.
+MAX_SLIT_DISTANCE = 10000
 
 FLARE_COLUMNS = (
     "id",
@@ -85,6 +87,16 @@ class Search(BaseModel):
     observed_by: list[str] = Field(
         [], description="Only flares that every one of these instruments observed"
     )
+    max_slit_distance: Annotated[float | None, Blank] = Field(
+        None,
+        ge=0,
+        le=MAX_SLIT_DISTANCE,
+        allow_inf_nan=False,
+        description="Greatest distance in arcsec from the flare's position to the raster, 0 "
+        "inside it. Applies to each of IRIS and EIS chosen in observed_by, which must all be "
+        "within it. Leaves out flares whose distance is unknown or not loaded yet. Ignored, "
+        "with a note on the search page, if neither is chosen.",
+    )
     min_coverage: Annotated[float, BeforeValidator(lambda v: 0 if v == "" else v)] = Field(
         0,
         ge=0,
@@ -122,6 +134,12 @@ class Search(BaseModel):
                 raise ValueError(f"unknown instrument {code}, use {', '.join(INSTRUMENTS)}")
         return list(dict.fromkeys(value))  # each one adds a subquery, so repeats would be slow
 
+    def slit_distance_ignored(self) -> bool:
+        """A slit distance needs IRIS or EIS to be chosen, so without one it does nothing."""
+        return self.max_slit_distance is not None and not any(
+            INSTRUMENTS[code].spec.has_slit for code in self.observed_by
+        )
+
     def apply(self, query: Select) -> Select:
         if self.start:
             query = query.where(Flare.flare_peak >= self.start)
@@ -135,6 +153,15 @@ class Search(BaseModel):
             query = query.where(squared >= low**2, squared < high**2)
         if self.exclude_approximate:
             query = query.where(Flare.hpc_x.is_not(None), Flare.position_source != "XRS")
+        if self.max_slit_distance is not None:
+            for code in self.observed_by:
+                if INSTRUMENTS[code].spec.has_slit:
+                    near = Observation.slit_distance <= self.max_slit_distance
+                    query = query.where(
+                        Flare.id.in_(
+                            select(Observation.flare_id).where(Observation.instrument == code, near)
+                        )
+                    )
         for code in self.observed_by:
             wanted = [Observation.instrument == code, Observation.status == OBSERVED]
             if self.min_coverage:
