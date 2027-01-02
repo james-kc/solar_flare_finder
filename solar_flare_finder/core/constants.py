@@ -33,6 +33,9 @@ FLARE_CLASS_MIN_FLUX = {
 # DATABASE TABLES #
 ###################
 
+# Flare lists whose flare_flag means "in this list", as RHESSI's does.
+DETECTION_LISTS = ("STIX",)  # must match the instruments with detections_only
+
 FLARES_TABLE = "flares"
 INSTRUMENT_OBS_TABLE = "instrument_observations"
 WINDOWS_TABLE = "observation_windows"

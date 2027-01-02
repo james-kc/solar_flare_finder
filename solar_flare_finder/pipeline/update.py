@@ -303,9 +303,30 @@ def backfill(
         for code in codes:
             spec = INSTRUMENTS[code].spec
             if spec.detections_only and start <= spec.operational_start:
-                covered = INSTRUMENTS[code].covered_until()
+                try:
+                    covered = INSTRUMENTS[code].covered_until()
+                except Exception as e:
+                    problem(code, e)  # recorded like a failed day, and the run still finishes
+                    continue
                 if end >= covered:
                     mark_decided(sessions, code, covered)
+
+
+def newer_list(sessions, code: str) -> None:
+    """When the newest flare list covers more than the unknown results were checked against,
+    check those flares again. Costs at most one download. Listed flares are kept as they were."""
+    instrument = INSTRUMENTS[code]
+    covered = instrument.covered_until()
+    with sessions() as session:
+        decided = decided_until(session, code)
+    if decided is not None and covered <= decided:
+        return
+    with sessions() as session:
+        query = flares_between(decided or instrument.spec.operational_start, now())
+        missing = query.where(~Flare.observations.any(settled(code, decided)))
+        for day, group in by_day(session.scalars(missing)).items():
+            observe(session, instrument, group)
+    mark_decided(sessions, code, covered)
 
 
 def update(sessions) -> None:
@@ -319,4 +340,6 @@ def update(sessions) -> None:
         log.info("%d new positions", update_positions(session, end - RECHECK, end))
     for code, instrument in INSTRUMENTS.items():
         with recorded(sessions, code):
+            if instrument.spec.detections_only:
+                newer_list(sessions, code)
             update_instrument(sessions, instrument, end - RECHECK, end, refresh=True)

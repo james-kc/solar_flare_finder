@@ -5,9 +5,7 @@ OBSERVED = "observed"
 NOT_OBSERVED = "not_observed"
 UNKNOWN = "unknown"
 NOT_OPERATIONAL = "not_operational"
-# In a flare list (InstrumentSpec.detections_only). It says nothing about coverage.
-LISTED = "listed"
-STATUSES = (OBSERVED, NOT_OBSERVED, UNKNOWN, NOT_OPERATIONAL, LISTED)
+STATUSES = (OBSERVED, NOT_OBSERVED, UNKNOWN, NOT_OPERATIONAL)
 
 
 @dataclass(frozen=True)

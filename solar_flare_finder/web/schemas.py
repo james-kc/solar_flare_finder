@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class ObservationOut(BaseModel):
@@ -8,8 +8,9 @@ class ObservationOut(BaseModel):
 
     instrument: str
     status: str = Field(
+        validation_alias=AliasChoices("shown_status", "status"),
         description="observed, not_observed, unknown or not_operational. "
-        "STIX only: listed (in the STIX flare list)"
+        "STIX only: listed (in the STIX flare list)",
     )
     observed_rise: bool | None
     observed_fall: bool | None
@@ -18,7 +19,9 @@ class ObservationOut(BaseModel):
     )
     frac_obs_rise: float | None
     frac_obs_fall: float | None
-    flare_flag: bool | None = Field(description="RHESSI only: in the RHESSI flare list")
+    flare_flag: bool | None = Field(
+        description="RHESSI and STIX only: in that instrument's flare list"
+    )
     images: int | None = Field(
         description="XRT, SOT and EIT only: images taken during the flare. "
         "Null if there were none, only scans, or they were not counted"

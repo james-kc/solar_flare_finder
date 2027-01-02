@@ -36,10 +36,10 @@
   {% for code, instrument in instruments.items() if not instrument.spec.detections_only %}
   {% set o = results.get(code) %}
   <div class="row"><span class="name">{{ code }}</span>
-    {% if o and o.status == "observed" %}
+    {% if o and o.shown_status == "observed" %}
     <div class="track" aria-hidden="true"><i class="whole" {{ at(whole) }}></i>{% for bar in bars[code] %}<i {{ at(bar) }}></i>{% endfor %}</div>
     <span class="amount">{{ image_count(o) if instrument.spec.snapshots else pct(o.frac_obs) }}</span>
-    {% else %}<span class="status">{{ o.status.replace("_", " ").replace("operational", "operating") if o else "not checked yet" }}</span>{% endif %}
+    {% else %}<span class="status">{{ o.shown_status.replace("_", " ").replace("operational", "operating") if o else "not checked yet" }}</span>{% endif %}
   </div>
   {% endfor %}
   <div class="over" aria-hidden="true">{% for mark in marks %}<i class="mark" {{ at(mark) }}></i>{% endfor %}</div>

@@ -2,10 +2,11 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select, text
 
 from solar_flare_finder.core import InstrumentSpec
 from solar_flare_finder.core.matching import flare_list_result, listed_flares
-from solar_flare_finder.core.observation import LISTED, NOT_OPERATIONAL, UNKNOWN
+from solar_flare_finder.core.observation import NOT_OPERATIONAL, UNKNOWN
 from solar_flare_finder.instruments import INSTRUMENTS, stix
 from solar_flare_finder.instruments.base import NoData
 from solar_flare_finder.instruments.stix import STIX, Detection, parse_list
@@ -14,6 +15,8 @@ from solar_flare_finder.pipeline.build_flare_list import flare_row
 from solar_flare_finder.storage.db import open_database
 from solar_flare_finder.storage.models import Flare, Observation, UpdateRun
 
+STATUSES_STORED = ("observed", "not_observed", "unknown", "not_operational")
+LISTED = "listed"  # what visitors see; stored as unknown with flare_flag set
 SAMPLE = Path(__file__).parent / "samples" / "stix_flarelist_sample.csv"
 MINUTE = timedelta(minutes=1)
 
@@ -85,8 +88,9 @@ def test_two_detections_can_name_the_same_flare_but_one_detection_names_one():
 def test_flare_list_results_are_listed_or_unknown_never_not_observed():
     spec = INSTRUMENTS["STIX"].spec
     peak = datetime(2024, 1, 1)
-    assert flare_list_result(peak, spec, True).status == LISTED
-    assert flare_list_result(peak, spec, False).status == UNKNOWN
+    assert flare_list_result(peak, spec, True).status == UNKNOWN
+    assert flare_list_result(peak, spec, True).flare_flag is True
+    assert flare_list_result(peak, spec, False).flare_flag is False
     assert flare_list_result(datetime(2020, 1, 1), spec, False).status == NOT_OPERATIONAL
     assert INSTRUMENTS["STIX"].windows(peak, peak) == []
 
@@ -122,7 +126,7 @@ def add_flares(sessions, *peaks):
 def results(sessions):
     with sessions() as session:
         rows = session.query(Observation).filter(Observation.instrument == "STIX").all()
-        return {o.flare.flare_peak: o.status for o in rows}
+        return {o.flare.flare_peak: o.shown_status for o in rows}
 
 
 def test_one_detection_counts_for_one_flare_across_a_batch_boundary(sessions):
@@ -181,39 +185,84 @@ def test_the_spec_says_detections_only():
     assert spec.mission == "Solar Orbiter" and spec.operational_end is None
 
 
-def test_an_old_database_gets_the_listed_status_with_a_backup(tmp_path):
-    """Databases made before STIX had a CHECK that allows four statuses. They are rebuilt once."""
-    import sqlite3
-
-    from sqlalchemy import text
-
-    path = tmp_path / "old.db"
-    db = sqlite3.connect(path)
-    db.executescript(
-        "CREATE TABLE flares (id INTEGER PRIMARY KEY);"
-        "CREATE TABLE instrument_observations (id INTEGER NOT NULL, flare_id BIGINT NOT NULL, "
-        "instrument VARCHAR NOT NULL, status VARCHAR NOT NULL, observed_rise BOOLEAN, "
-        "observed_fall BOOLEAN, frac_obs FLOAT, frac_obs_rise FLOAT, frac_obs_fall FLOAT, "
-        "flare_flag BOOLEAN, images INTEGER, PRIMARY KEY (id), "
-        "CONSTRAINT uq_flare_instrument UNIQUE (flare_id, instrument), "
-        "CONSTRAINT ck_status CHECK (status IN ('observed', 'not_observed', 'unknown', "
-        "'not_operational')), FOREIGN KEY(flare_id) REFERENCES flares (id) ON DELETE CASCADE);"
-        "INSERT INTO flares VALUES (1);"
-        "INSERT INTO instrument_observations (id, flare_id, instrument, status) "
-        "VALUES (1, 1, 'RHESSI', 'observed');"
-    )
-    db.commit()
-    db.close()
-    sessions = open_database(path)
+def table_sql(sessions) -> str:
     with sessions() as session:
-        session.execute(
-            text(
-                "INSERT INTO instrument_observations (flare_id, instrument, status) "
-                "VALUES (1, 'STIX', 'listed')"
-            )
-        )
-        session.commit()
-        kept = session.execute(text("SELECT status FROM instrument_observations ORDER BY id")).all()
-    assert [row[0] for row in kept] == ["observed", "listed"]
-    assert (tmp_path / "old.db.before-listed.bak").exists()
-    open_database(path)  # a second start changes nothing
+        return session.execute(
+            text("SELECT sql FROM sqlite_master WHERE name='instrument_observations'")
+        ).scalar()
+
+
+def test_the_table_definition_is_unchanged_and_listed_is_a_flag(tmp_path):
+    """A listed flare is stored as unknown with flare_flag set, so the table never changes."""
+    sessions = open_database(tmp_path / "schema.db")
+    before = table_sql(sessions)
+    assert "CHECK (status IN ('observed', 'not_observed', 'unknown', 'not_operational'))" in before
+    assert "listed" not in before
+    peak = datetime(2024, 3, 1, 12)
+    add_flares(sessions, peak)
+    update.update_instrument(
+        sessions,
+        Listed([peak + MINUTE], datetime(2024, 4, 1)),
+        peak.date(),
+        datetime(2024, 3, 2),
+        True,
+    )
+    assert table_sql(sessions) == before
+    with sessions() as session:
+        (obs,) = session.scalars(select(Observation).where(Observation.instrument == "STIX"))
+        assert (obs.status, obs.flare_flag, obs.shown_status) == (UNKNOWN, True, LISTED)
+
+
+def test_a_newer_list_rechecks_only_unknowns_after_the_old_last_day(sessions, monkeypatch):
+    early, late = datetime(2024, 5, 1, 12), datetime(2024, 7, 1, 12)
+    add_flares(sessions, early, late)
+    old = Listed([early + MINUTE], datetime(2024, 6, 2))  # lists the early flare, ends in June
+    monkeypatch.setattr(update, "INSTRUMENTS", {"STIX": old})
+    full = (datetime(1995, 1, 1), datetime(2030, 1, 1))
+    update.backfill(sessions, *full, ["STIX"])
+    assert results(sessions) == {early: LISTED, late: UNKNOWN}
+    # A newer list that lists the late flare and, without the early one, drops it.
+    newer = Listed([late + MINUTE], datetime(2024, 8, 1))
+    monkeypatch.setattr(update, "INSTRUMENTS", {"STIX": newer})
+    update.newer_list(sessions, "STIX")
+    # The early result was decided against the old list and is kept; the late one is checked again.
+    assert results(sessions) == {early: LISTED, late: LISTED}
+    with sessions() as session:
+        assert session.get(UpdateRun, "STIX list").last_success == datetime(2024, 8, 1)
+    # Nothing new to check: the list has not moved on, so no work is done.
+    newest = Listed([], datetime(2024, 8, 1))
+    monkeypatch.setattr(update, "INSTRUMENTS", {"STIX": newest})
+    update.newer_list(sessions, "STIX")
+    assert results(sessions) == {early: LISTED, late: LISTED}
+
+
+def test_a_newer_list_that_fails_is_recorded_and_changes_nothing(sessions, monkeypatch):
+    late = datetime(2024, 7, 1, 12)
+    add_flares(sessions, late)
+    monkeypatch.setattr(update, "INSTRUMENTS", {"STIX": Listed([], datetime(2024, 6, 2))})
+    update.backfill(sessions, datetime(1995, 1, 1), datetime(2030, 1, 1), ["STIX"])
+
+    class Down(Listed):
+        def covered_until(self):
+            raise NoData("repository unreachable")
+
+    monkeypatch.setattr(update, "INSTRUMENTS", {"STIX": Down([], None)})
+    with pytest.raises(NoData):
+        update.newer_list(sessions, "STIX")
+    assert results(sessions) == {late: UNKNOWN}
+
+
+def test_the_backfill_records_a_failed_list_date_and_finishes(sessions, monkeypatch):
+    """covered_until runs after the months, so a failure there is recorded, not a crash."""
+    add_flares(sessions, datetime(2024, 7, 1, 12))
+
+    class Down(Listed):
+        def covered_until(self):
+            raise NoData("repository unreachable")
+
+    monkeypatch.setattr(update, "INSTRUMENTS", {"STIX": Down([], None)})
+    update.backfill(sessions, datetime(1995, 1, 1), datetime(2030, 1, 1), ["STIX"])
+    with sessions() as session:
+        run = session.get(UpdateRun, "BACKFILL")
+        assert run is not None and "repository unreachable" in run.error
+        assert session.get(UpdateRun, "STIX list") is None  # nothing was marked decided

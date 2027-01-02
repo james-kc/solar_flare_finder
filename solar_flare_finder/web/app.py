@@ -18,7 +18,6 @@ from sqlalchemy.orm import Session
 from starlette.datastructures import MutableHeaders
 
 from solar_flare_finder.core.matching import all_at_once, by_instrument, flare_period
-from solar_flare_finder.core.observation import LISTED
 from solar_flare_finder.core.utils import now
 from solar_flare_finder.instruments import INSTRUMENTS, MISSIONS
 from solar_flare_finder.pipeline import light_curves
@@ -104,7 +103,7 @@ def states(flare: Flare, codes: list[str]) -> dict[str, str]:
     return {
         code: "not operating"
         if not INSTRUMENTS[code].spec.operating(flare.flare_peak)
-        else found[code].status.replace("_", " ").replace("operational", "operating")
+        else found[code].shown_status.replace("_", " ").replace("operational", "operating")
         if code in found
         else "not checked yet"
         for code in codes
@@ -290,7 +289,7 @@ def ranked(flare: Flare) -> dict:
         "names": [code for code, state in found.items() if state == "observed"],
         # A missing result could only raise the number.
         "at_least": not {"unknown", "not checked yet"}.isdisjoint(found.values()),
-        "listed": [code for code, o in flare.results.items() if o.status == LISTED],
+        "listed": [code for code, o in flare.results.items() if o.listed],
     }
     period = flare_period(flare.flare_start, flare.flare_peak, flare.flare_end)
     if not period:

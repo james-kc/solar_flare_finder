@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from solar_flare_finder.instruments import INSTRUMENTS
 from solar_flare_finder.pipeline.build_flare_list import flare_row
 from solar_flare_finder.storage.models import Flare, Observation
 from solar_flare_finder.web import app as app_module
@@ -12,6 +13,7 @@ from solar_flare_finder.web.app import app, sessions
 
 client = TestClient(app)
 DAY = datetime(2024, 3, 1, 12)
+PEAK = DAY
 IDS = (9001, 9002, 9003)
 
 
@@ -26,8 +28,12 @@ def stix_flares():
             )
             session.add(Flare(**row))
         session.flush()
-        session.add(Observation(flare_id=9001, instrument="STIX", status="listed"))
-        session.add(Observation(flare_id=9002, instrument="STIX", status="unknown"))
+        session.add(
+            Observation(flare_id=9001, instrument="STIX", status="unknown", flare_flag=True)
+        )
+        session.add(
+            Observation(flare_id=9002, instrument="STIX", status="unknown", flare_flag=False)
+        )
         session.add(Observation(flare_id=9003, instrument="STIX", status="not_operational"))
         session.commit()
     yield
@@ -106,5 +112,23 @@ def test_the_api_describes_detections_only():
     reply = client.get("/api/instruments").json()
     stix = next(i for i in reply if i["code"] == "STIX")
     assert stix["detections_only"] is True
-    assert stix["operational_start"].startswith("2021-02-14")
+    assert stix["operational_start"].startswith("2020-06-07")
     assert all(i["detections_only"] is False for i in reply if i["code"] != "STIX")
+
+
+def test_the_recheck_marker_is_shown_nowhere_and_rhessi_note_stays_rhessi():
+    from solar_flare_finder.storage.models import UpdateRun
+
+    with sessions() as session:
+        session.add(UpdateRun(source="STIX list", last_attempt=PEAK, last_success=PEAK))
+        session.commit()
+    try:
+        about = client.get("/about").text
+        assert "STIX list" not in about
+        codes = [i["code"] for i in client.get("/api/instruments").json()]
+        assert "STIX list" not in codes and codes == list(INSTRUMENTS)
+        assert "in the RHESSI flare list" not in client.get("/flares/9001").text
+    finally:
+        with sessions() as session:
+            session.query(UpdateRun).filter(UpdateRun.source == "STIX list").delete()
+            session.commit()

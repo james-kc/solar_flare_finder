@@ -53,7 +53,13 @@ class Detection:
 
 class STIX(Instrument):
     spec = InstrumentSpec(
-        "STIX", "Solar Orbiter", datetime(2021, 2, 14), None, detections_only=True
+        # The first STIX flare seen, 7 June 2020, during commissioning (ESA). Before that, not
+        # operating. Between then and the list's first day (14 February 2021) results are unknown.
+        "STIX",
+        "Solar Orbiter",
+        datetime(2020, 6, 7),
+        None,
+        detections_only=True,
     )
 
     def windows(self, start, end):

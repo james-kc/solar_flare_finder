@@ -7,7 +7,6 @@ from itertools import pairwise
 from .constants import InstrumentSpec
 from .flare import SolarFlare
 from .observation import (
-    LISTED,
     NOT_OBSERVED,
     NOT_OPERATIONAL,
     OBSERVED,
@@ -115,7 +114,10 @@ def listed_flares(peaks: list[datetime], detections: list[datetime]) -> set[int]
 
 
 def flare_list_result(peak: datetime, spec: InstrumentSpec, listed: bool) -> InstrumentObservation:
-    """A flare list says only that a flare is in it. Missing from it means unknown."""
+    """A flare list says only whether a flare is in it: unknown otherwise, never not observed.
+
+    The answer is stored as UNKNOWN with flare_flag set, so the database keeps its four statuses.
+    """
     if not spec.operating(peak):
         return InstrumentObservation(NOT_OPERATIONAL)
-    return InstrumentObservation(LISTED if listed else UNKNOWN)
+    return InstrumentObservation(UNKNOWN, flare_flag=listed)

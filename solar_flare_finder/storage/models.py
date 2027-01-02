@@ -21,13 +21,14 @@ from sqlalchemy import (
 from sqlalchemy.orm import declarative_base, relationship
 
 from solar_flare_finder.core.constants import (
+    DETECTION_LISTS,
     FLARES_TABLE,
     INSTRUMENT_OBS_TABLE,
     LIGHT_CURVES_TABLE,
     UPDATE_RUNS_TABLE,
     WINDOWS_TABLE,
 )
-from solar_flare_finder.core.observation import STATUSES
+from solar_flare_finder.core.observation import STATUSES, UNKNOWN
 
 Base = declarative_base()
 
@@ -92,6 +93,18 @@ class Observation(Base):
     images = Column(Integer, nullable=True)
 
     flare = relationship("Flare", back_populates="observations")
+
+    @property
+    def listed(self) -> bool:
+        """In a detection list such as STIX's. Stored as unknown, with flare_flag set."""
+        return (
+            self.instrument in DETECTION_LISTS and self.status == UNKNOWN and bool(self.flare_flag)
+        )
+
+    @property
+    def shown_status(self) -> str:
+        """The status visitors see, which adds "listed" to the stored four."""
+        return "listed" if self.listed else self.status
 
     __table_args__ = (
         UniqueConstraint("flare_id", "instrument", name="uq_flare_instrument"),
