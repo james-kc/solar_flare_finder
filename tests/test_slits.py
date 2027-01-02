@@ -160,7 +160,9 @@ def test_one_eis_raster_wider_than_a_narrow_slit_has_no_mode():
     events = sample_events("eis")[2:]
     events[0] = events[0] | {"xFov": 40}
     (window,) = sources.parse_hcr(events, "EIS")
-    assert (window.slit.width, window.slit.mode, window.slit.seconds) == (40, None, None)
+    # One raster of 3351 seconds: the time per raster is still the observation's length.
+    assert (window.slit.width, window.slit.mode) == (40, None)
+    assert window.slit.seconds == pytest.approx(3351, abs=1)
 
 
 def test_the_api_and_csv_only_have_details_for_iris_and_eis():

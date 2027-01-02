@@ -35,8 +35,8 @@ class ObservationOut(BaseModel):
     )
     slit_seconds: float | None = Field(
         description="IRIS: time per raster from the registry, or per exposure for a "
-        "sit-and-stare. EIS: the observation's length divided by its number of rasters, "
-        "only for 2 or more rasters. Null otherwise"
+        "sit-and-stare. EIS: the observation's length divided by its number of rasters. "
+        "Null for a sit-and-stare"
     )
     slit_lines: str | None = Field(
         description="IRIS: the spectral windows. EIS: the wavelengths of the study. "

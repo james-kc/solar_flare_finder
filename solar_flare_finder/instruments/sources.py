@@ -252,8 +252,6 @@ def hcr_slit(e: dict, instrument: str, start: datetime, end: datetime) -> Slit:
         lines = _names(e.get("spectral_window_names"))
         mode = "sit_and_stare" if width == 0 else "raster"
     else:  # EIS
-        # The observation's length shared out between its rasters; one raster has no such time.
-        seconds = (end - start).total_seconds() / count if count and count >= 2 else None
         wavelengths = dict.fromkeys(g["wave_string"] for g in groups if g.get("wave_string"))
         lines = ", ".join(wavelengths) or None
         if width == 0 or (count == 1 and width <= NARROW_SLIT):
@@ -262,6 +260,10 @@ def hcr_slit(e: dict, instrument: str, start: datetime, end: datetime) -> Slit:
             mode = "raster"
         else:  # one raster wider than a narrow slit: the record cannot tell
             mode = None
+        # The observation's length divided by its rasters. A sit-and-stare has no such time.
+        seconds = (
+            None if mode == "sit_and_stare" or not count else (end - start).total_seconds() / count
+        )
 
     return Slit(
         width=width,
