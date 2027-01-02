@@ -46,6 +46,20 @@ OBSERVATION_COLUMNS = (
     "observed_fall",
     "images",
 )
+# Only IRIS and EIS have these, so the other instruments get no columns for them.
+SLIT_COLUMNS = (
+    "slit_checked",
+    "slit_distance",
+    "slit_mode",
+    "slit_seconds",
+    "slit_lines",
+    "slit_study",
+    "slit_url",
+)
+
+
+def columns(code: str) -> tuple[str, ...]:
+    return OBSERVATION_COLUMNS + (SLIT_COLUMNS if INSTRUMENTS[code].spec.has_slit else ())
 
 
 def class_flux(goes_class: str) -> float:
@@ -288,7 +302,7 @@ def csv_lines(sessions, search: Search):
     reading would keep its connection, and a few of those would stop the whole site.
     """
     writer = csv.writer(_Echo(), lineterminator="\n")
-    names = [f"{code}_{column}" for code in INSTRUMENTS for column in OBSERVATION_COLUMNS]
+    names = [f"{code}_{column}" for code in INSTRUMENTS for column in columns(code)]
     yield writer.writerow([c.strip("_") for c in FLARE_COLUMNS] + names + ["RHESSI_flare_flag"])
 
     def cell(value):
@@ -302,7 +316,7 @@ def csv_lines(sessions, search: Search):
         by_code = flare.results
         row = [cell(getattr(flare, c)) for c in FLARE_COLUMNS]
         for code in INSTRUMENTS:
-            row += [cell(getattr(by_code.get(code), c, None)) for c in OBSERVATION_COLUMNS]
+            row += [cell(getattr(by_code.get(code), c, None)) for c in columns(code)]
         row.append(cell(getattr(by_code.get("RHESSI"), "flare_flag", None)))
         return writer.writerow(row)
 

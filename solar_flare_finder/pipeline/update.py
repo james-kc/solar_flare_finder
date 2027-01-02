@@ -6,10 +6,16 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, func, select
+from sqlalchemy import update as sql_update
+from sqlalchemy.orm import selectinload
 
-from solar_flare_finder.core import SolarFlare
+from solar_flare_finder.core import SolarFlare, Window
 from solar_flare_finder.core.matching import match
-from solar_flare_finder.core.observation import UNKNOWN, InstrumentObservation
+from solar_flare_finder.core.observation import (
+    NOT_OPERATIONAL,
+    UNKNOWN,
+    InstrumentObservation,
+)
 from solar_flare_finder.core.utils import now
 from solar_flare_finder.instruments import INSTRUMENTS
 from solar_flare_finder.instruments.base import Instrument, NoData
@@ -32,6 +38,15 @@ RESULT_FIELDS = (
     "frac_obs_fall",
     "flare_flag",
     "images",
+)
+SLIT_FIELDS = (
+    "slit_checked",
+    "slit_distance",
+    "slit_mode",
+    "slit_seconds",
+    "slit_lines",
+    "slit_study",
+    "slit_url",
 )
 
 
@@ -76,14 +91,14 @@ def store(session, flare: Flare, code: str, result: InstrumentObservation) -> No
         old = delete(table).where(table.flare_id == flare.id, table.instrument == code)
         # Otherwise each delete looks through every loaded flare, which takes hours in a backfill.
         session.execute(old, execution_options={"synchronize_session": False})
-    fields = {k: getattr(result, k) for k in RESULT_FIELDS}
+    fields = {k: getattr(result, k) for k in RESULT_FIELDS + SLIT_FIELDS}
     session.add(Observation(flare_id=flare.id, instrument=code, **fields))
     for start, end in joined(result.spans):
         session.add(ObservationWindow(flare_id=flare.id, instrument=code, start=start, end=end))
 
 
-def observe(session, instrument: Instrument, flares: list[Flare]) -> None:
-    """Store results for flares that peaked on the same day."""
+def windows_for(instrument: Instrument, flares: list[Flare]) -> list[Window] | None:
+    """When the instrument was observing around these flares. None if not yet published."""
     spec = instrument.spec
     start = min(f.flare_start for f in flares) - timedelta(minutes=1)
     end = max(f.flare_end or f.flare_peak for f in flares) + timedelta(minutes=1)
@@ -91,10 +106,16 @@ def observe(session, instrument: Instrument, flares: list[Flare]) -> None:
     dated = any(f.flare_end for f in flares)
     operating = dated and start <= (spec.operational_end or end) and end >= spec.operational_start
     try:
-        windows = instrument.windows(start, end) if operating else []
+        return instrument.windows(start, end) if operating else []
     except NoData as e:
         log.info("%s", e)
-        windows = None
+        return None
+
+
+def observe(session, instrument: Instrument, flares: list[Flare]) -> None:
+    """Store results for flares that peaked on the same day."""
+    spec = instrument.spec
+    windows = windows_for(instrument, flares)
     for f in flares:
         result = match(
             SolarFlare(f.flare_start, f.flare_peak, f.flare_end, f.hpc_x, f.hpc_y),
@@ -105,6 +126,81 @@ def observe(session, instrument: Instrument, flares: list[Flare]) -> None:
             result = InstrumentObservation(UNKNOWN)
         store(session, f, spec.code, result)
     session.commit()
+
+
+def reload_day(session, instrument: Instrument, flares: list[Flare]) -> None:
+    """Add the slit details to one day's results. Never changes whether a flare was observed."""
+    windows = windows_for(instrument, flares)
+    if not windows:  # nothing published, so the results stay as they are
+        return
+    code = instrument.spec.code
+    for f in flares:
+        old = f.results[code]
+        result = match(
+            SolarFlare(f.flare_start, f.flare_peak, f.flare_end, f.hpc_x, f.hpc_y),
+            instrument.spec,
+            windows,
+        )
+        if any(getattr(result, k) != getattr(old, k) for k in RESULT_FIELDS):
+            log.warning(
+                "%s %s: the archive now gives a different result, so it is kept", code, f.id
+            )
+            continue
+        for k in SLIT_FIELDS:
+            setattr(old, k, getattr(result, k))
+    session.commit()
+
+
+def reload_slits(sessions, start: datetime, end: datetime) -> None:
+    """Add the slit details to IRIS and EIS results stored without them. Safe to stop and run again.
+
+    Only results with slit_checked still empty are looked at, one day at a time, so a stopped run
+    carries on where it left off. Each day's results are kept if the archive fails or has nothing.
+    """
+    with slowly():
+        for code, instrument in INSTRUMENTS.items():
+            if not instrument.spec.has_slit:
+                continue
+            with sessions() as session:  # no archive is needed for these
+                session.execute(
+                    sql_update(Observation)
+                    .where(
+                        Observation.instrument == code,
+                        Observation.slit_checked.is_(None),
+                        Observation.status == NOT_OPERATIONAL,
+                    )
+                    .values(slit_checked=True)
+                )
+                session.commit()
+            with sessions() as session:
+                pending = (
+                    select(Flare.id, Flare.flare_peak)
+                    .where(
+                        Flare.flare_peak.between(start, end),
+                        Flare.observations.any(
+                            (Observation.instrument == code) & Observation.slit_checked.is_(None)
+                        ),
+                    )
+                    .order_by(Flare.flare_peak)
+                )
+                days = defaultdict(list)
+                for flare_id, peak in session.execute(pending):
+                    days[peak.date()].append(flare_id)
+            for day, ids in days.items():
+                with sessions() as session:
+                    flares = session.scalars(
+                        select(Flare)
+                        .where(Flare.id.in_(ids))
+                        .options(selectinload(Flare.observations))
+                    ).all()
+                    try:
+                        reload_day(session, instrument, list(flares))
+                    except ServerStopped as e:
+                        log.warning("Stopping %s, because %s", code, e)
+                        break
+                    except Exception as e:
+                        session.rollback()
+                        log.warning("%s %s: %s", code, day, e)
 
 
 def flares_between(start: datetime, end: datetime):

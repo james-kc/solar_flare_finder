@@ -60,6 +60,8 @@ class InstrumentSpec:
     snapshots: bool = False
     """Takes separate exposures, so the fraction of time covered is not meaningful."""
     has_flare_flag: bool = False
+    has_slit: bool = False
+    """A spectrograph with a slit: its rasters' details are kept, and where the slit was."""
 
     def operating(self, time: datetime) -> bool:
         return self.operational_start <= time and (
