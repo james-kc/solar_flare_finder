@@ -2,7 +2,7 @@
 
 Find solar flares that several instruments observed at the same time. The project has a searchable website, a JSON API and a CSV download, covers 1995 to now and updates itself daily.
 
-Instruments: RHESSI, Fermi/GBM, SDO/AIA, HMI and EVE (MEGS-A, MEGS-B and ESP), Hinode/EIS, XRT and SOT, IRIS, and SOHO/EIT.
+Instruments: RHESSI, Fermi/GBM, Solar Orbiter's STIX (its flare list, not coverage), SDO/AIA, HMI and EVE (MEGS-A, MEGS-B and ESP), Hinode/EIS, XRT and SOT, IRIS, and SOHO/EIT.
 
 EIT comes from the [monthly image lists](https://sohoftp.nascom.nasa.gov/sdb/soho/eit/lz_genxcat/) on NASA's SOHO server, which run from January 1996 to 18 July 2006, and then from the [EIT catalogue](https://sohoftp.nascom.nasa.gov/sdb/soho/eit/lz_catalog.cat) on the same server. The catalogue also has the position of partial images. It is a 70 MB download each day that an update or backfill needs it. Flares after its last image are "unknown" until NASA adds to it. The times when SOHO flew upside down come from its [roll table](https://soho.nascom.nasa.gov/data/ancillary/attitude/roll/nominal_roll_attitude.dat).
 
@@ -101,6 +101,12 @@ Each visitor can start 60 new light curve downloads an hour, counted by address,
 4. Run `solar-flare-finder backfill --instrument NAME`. It uses the positions that are already stored.
 
 The matching, database, website, API and CSV need no other changes, apart from the text: describe the source on the About page, and if it takes separate images, add it wherever "XRT, SOT and EIT" are named.
+
+A source that only lists detected flares, rather than when it was watching, is a flare list. `stix.py` is the example. Its `spec` sets `detections_only=True`, and it has a `detections(start, end)` method instead of counting coverage. Its results are "listed" or "unknown", and it never gives a share of a flare.
+
+### STIX's history
+
+STIX's flare list comes from the [stix_flarelist_science repository](https://github.com/hayesla/stix_flarelist_science), under the BSD 3-Clause licence. The newest list file is found each day, and it is read once per change. To load STIX's history on its own, run `solar-flare-finder backfill --instrument STIX`. Do not run it while another backfill is running. Each flare is matched to the closest listed peak within five minutes, and a detection counts for one flare only. After a newer list is published, the same command checks every unknown result after the old list's last day again. The daily update checks only the last 90 days.
 
 ## Release a citable version
 

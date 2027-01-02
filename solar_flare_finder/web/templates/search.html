@@ -37,15 +37,23 @@
     <label class="tick"><input type="checkbox" name="exclude_approximate" value="1"{{ " checked" if values.exclude_approximate }}>Leave out approximate positions</label></div>
   <fieldset>
     <legend>Observed by all of</legend>
-    {% for code in instruments %}
+    {% for code, instrument in instruments.items() if not instrument.spec.detections_only %}
     <label class="chip"><input type="checkbox" name="observed_by" value="{{ code }}"
       {{- ' checked' if code in values.observed_by }}>{{ code }}</label>
     {% endfor %}
   </fieldset>
+  <fieldset class="in-list">
+    <legend>In a flare list</legend>
+    {% for code, instrument in instruments.items() if instrument.spec.detections_only %}
+    <label class="chip"><input type="checkbox" name="observed_by" value="{{ code }}"
+      {{- ' checked' if code in values.observed_by }}>{{ code }}</label>
+    {% endfor %}
+    <p class="note">STIX picks flares in its flare list. A flare not in the list is left out.</p>
+  </fieldset>
   <label>Minimum coverage (%)
     <input type="number" name="min_coverage" min="0" max="100" placeholder="0" value="{{ values.min_coverage or '' }}"
            aria-describedby="coverage-note"></label>
-  <p class="note" id="coverage-note">For the instruments you pick, except XRT, SOT and EIT, which take separate images.</p>
+  <p class="note" id="coverage-note">For the instruments you pick, except XRT, SOT and EIT, which take separate images, and STIX, which gives no share of the flare.</p>
   <label class="sort-by">Sort by
     <select name="sort">
       {% for key in ["peak", "class"] + (instruments | list) %}
@@ -104,6 +112,7 @@
 {% if missions %}<p class="note key">
   <span>{% for f, n in [(12, 15), (38, 50)] %}<span class="v yes" style="--shade:{{ f }}%">{{ n }}%</span> {% endfor %}<span class="v yes deep" style="--shade:100%">100%</span> share of the flare covered</span>
   <span><b>12</b> images taken</span> <span><b>yes</b> observed, but no number of images</span> <span><b>–</b> not observed</span> <span><b>?</b> unknown</span> <span><b>…</b> not checked yet</span> <span>blank: not operating</span>
+  {% if missions | selectattr("name", "equalto", "Solar Orbiter") | list %}<span><span class="v listed">listed</span> in the STIX flare list, which shows detections, not how long it watched</span>{% endif %}
   {% if missions | rejectattr("open") | list %}<span class="counts"><b>3 of 5</b> instruments observed it, with a bar or symbol for each</span>{% endif %}</p>{% endif %}
 {{ page_links("Pages, below the results", "/") }}
 {% else %}<p>No flares match. Try fewer instruments, a lower class or a longer period.</p>{% endif %}

@@ -9,6 +9,7 @@
   <li><b>Not observed:</b> the instrument was not taking data, or was pointing elsewhere.</li>
   <li><b>Unknown:</b> the flare has no position or end time, or the instrument's records are missing or not published yet.</li>
   <li><b>Not operational:</b> before the instrument's launch or after the end of its mission.</li>
+  <li><b>In the STIX flare list:</b> STIX's flare list names the flare. The list shows detections, not observing time, so it gives no share of the flare. A flare that is not in the list is unknown, which is different from "not observed".</li>
 </ul>
 <h2>Best observed</h2>
 <p>The <a href="/best">best observed</a> flares are ranked by how many instruments observed them at any time between the start and end. A single image is enough, and the instruments do not have to overlap. If the number is equal, the stronger flare comes first, then the more recent one. MEGS-A, MEGS-B and ESP, the parts of EVE, count separately. It is not a measure of how useful the data is.</p>
@@ -31,7 +32,7 @@
   {% set run = runs.get(source) %}{% set i = instruments.get(source) %}
   <tr><th scope="row">{{ {"FLARES": "Flare list", "POSITIONS": "HEK positions", "RHESSI_POSITIONS": "RHESSI positions"}.get(source, source) }}</th>
     <td>{% if i %}{{ i.spec.operational_start.strftime("%Y-%m") }} to {{ i.spec.operational_end.strftime("%Y-%m") if i.spec.operational_end else "now" }}{% endif %}</td>
-    <td>{% if i %}{{ "usually the full Sun" if source == "EIT" else "part of the Sun" if i.spec.needs_pointing else "the full Sun" }}{% endif %}</td>
+    <td>{% if i %}{{ "its flare list of detections" if i.spec.detections_only else "usually the full Sun" if source == "EIT" else "part of the Sun" if i.spec.needs_pointing else "the full Sun" }}{% endif %}</td>
     <td>{{ run.last_success.strftime("%Y-%m-%d %H:%M") if run and run.last_success else "never" }}</td>
     <td>{{ "latest update failed" if run and run.error else "" }}</td></tr>
   {% endfor %}
@@ -39,6 +40,8 @@
 </table>
 </div>
 <p>EIS, IRIS and SOT spectropolarimeter records come from the Heliophysics Coverage Registry, XRT images and SOT filtergrams (until February 2016) from the Hinode image catalogues, RHESSI from its observing summaries and flare list, Fermi from the GBM position history, MEGS-B from its published exposure hours, and ESP, which is EVE's photometer, from its daily files. AIA and HMI come from the image lists at Stanford's JSOC: AIA from one 193 Å image a minute, and HMI from its 45-second magnetograms. Their gaps in Earth's shadow and during calibrations are counted.</p>
+<p>STIX comes from the STIX team's science flare list on GitHub, which names the flares that STIX detected from 14 February 2021. STIX was operating from its first flare on 7 June 2020, during commissioning (ESA), so flares from then to that date are unknown. Its times are measured at Solar Orbiter, so they are moved to Earth's time by the light travel time between the two. Earth sees a flare only if it was on the near side of the Sun as seen from Earth: flares that Earth could not see have no GOES class and are not matched. A GOES flare is in the list when a detection lies within five minutes of its peak, closest peak first, and each detection counts for one flare only. The list is updated by hand, so the newest file is used, and the list's authors warn that its positions from summer 2025 have a known fault. This site does not use those positions.</p>
+<p>STIX's flare list is made by Laura Hayes and the STIX team. It is published as the <a href="https://github.com/hayesla/stix_flarelist_science">stix_flarelist_science repository</a> under the BSD 3-Clause licence, which lets anyone use it if the copyright notice and conditions are kept with any copy they pass on. This site does not copy the list: it reads the newest file and keeps only the results above. Please cite the STIX team for the list.</p>
 <p>EIT comes from NASA's monthly image lists until 18 July 2006, and from its EIT catalogue after that. The catalogue's times are not corrected: they are usually one or two minutes late and occasionally up to eight, so an image near the start or end of a flare can be counted wrongly. Flares after the catalogue's last image are unknown until NASA updates it. Most of EIT's images show the full Sun, so they count even when the flare has no position. A partial image counts only if the flare was inside it, using the corners in the catalogue, turned round for the months when SOHO flew upside down. If a flare has no position and only partial images, the result is unknown. Dark and calibration images are left out.</p>
 <h2>Light curves</h2>
 <p>These are downloaded when someone first opens a flare. GOES comes from NOAA's science-quality files for the satellite that NOAA used for the flare, every 1 to 3 seconds, or every minute before March 2001. RHESSI is the 25–50 keV rate from its observing summaries, which are stored in coarse steps of 3 to 6% and can jump when its attenuators move. EVE is from the ESP photometer: its 1–70 Å and 260 Å channels.</p>

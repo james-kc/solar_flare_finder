@@ -33,6 +33,9 @@ FLARE_CLASS_MIN_FLUX = {
 # DATABASE TABLES #
 ###################
 
+# Flare lists whose flare_flag means "in this list", as RHESSI's does.
+DETECTION_LISTS = ("STIX",)  # must match the instruments with detections_only
+
 FLARES_TABLE = "flares"
 INSTRUMENT_OBS_TABLE = "instrument_observations"
 WINDOWS_TABLE = "observation_windows"
@@ -60,6 +63,8 @@ class InstrumentSpec:
     snapshots: bool = False
     """Takes separate exposures, so the fraction of time covered is not meaningful."""
     has_flare_flag: bool = False
+    detections_only: bool = False
+    """A list of detections, not observing time: results are listed or unknown, never a share."""
 
     def operating(self, time: datetime) -> bool:
         return self.operational_start <= time and (

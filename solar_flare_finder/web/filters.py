@@ -9,7 +9,7 @@ from sqlalchemy import Select, and_, case, func, or_, select
 from sqlalchemy.orm import selectinload
 
 from solar_flare_finder.core.constants import FLARE_CLASS_MIN_FLUX
-from solar_flare_finder.core.observation import NOT_OBSERVED, OBSERVED
+from solar_flare_finder.core.observation import NOT_OBSERVED, OBSERVED, UNKNOWN
 from solar_flare_finder.instruments import INSTRUMENTS
 from solar_flare_finder.storage.models import Flare, Observation
 
@@ -69,14 +69,17 @@ class Search(BaseModel):
         False, description="Leave out unknown positions and those from the GOES X-ray sensor (XRS)"
     )
     observed_by: list[str] = Field(
-        [], description="Only flares that every one of these instruments observed"
+        [],
+        description="Only flares that every one of these instruments observed. For STIX, "
+        "only flares in its flare list",
     )
     min_coverage: Annotated[float, BeforeValidator(lambda v: 0 if v == "" else v)] = Field(
         0,
         ge=0,
         le=100,
         description="Least percentage of the flare that each chosen instrument covered. "
-        "Ignored for XRT, SOT and EIT, which take separate images.",
+        "Ignored for XRT, SOT and EIT, which take separate images, and for STIX, which has "
+        "no share.",
     )
 
     sort: Annotated[str | None, Blank] = Field(
@@ -122,8 +125,17 @@ class Search(BaseModel):
         if self.exclude_approximate:
             query = query.where(Flare.hpc_x.is_not(None), Flare.position_source != "XRS")
         for code in self.observed_by:
+            listed = INSTRUMENTS[code].spec.detections_only
+            # A flare list has no share of the flare, so a minimum coverage cannot apply to it.
+            # A flare list's answer is stored as unknown, with flare_flag set when it is listed.
             wanted = [Observation.instrument == code, Observation.status == OBSERVED]
-            if self.min_coverage:
+            if listed:
+                wanted = [
+                    Observation.instrument == code,
+                    Observation.status == UNKNOWN,
+                    Observation.flare_flag.is_(True),
+                ]
+            if self.min_coverage and not listed:
                 wanted.append(
                     or_(
                         Observation.frac_obs.is_(None),
@@ -140,15 +152,19 @@ class Search(BaseModel):
             query = query.outerjoin(
                 Observation, and_(Observation.flare_id == Flare.id, Observation.instrument == name)
             )
-            column = case(
-                # Snapshot instruments have no fraction, so they sort by number of images. Without
-                # a number, 0.5 puts them between not observed and one image.
-                (
-                    Observation.status == OBSERVED,
-                    func.coalesce(Observation.frac_obs, Observation.images, 0.5),
-                ),
-                (Observation.status == NOT_OBSERVED, 0),
-            )
+            if INSTRUMENTS[name].spec.detections_only:
+                # A flare list gives no number, so its listed flares sort above the rest.
+                column = case((Observation.flare_flag.is_(True), 1))
+            else:
+                column = case(
+                    # Snapshot instruments have no fraction, so they sort by number of
+                    # images. Without a number, 0.5 puts them between not observed and one image.
+                    (
+                        Observation.status == OBSERVED,
+                        func.coalesce(Observation.frac_obs, Observation.images, 0.5),
+                    ),
+                    (Observation.status == NOT_OBSERVED, 0),
+                )
         else:
             column = {"peak": Flare.flare_peak, "class": Flare.peak_flux}[name]
         column = column.desc() if key.startswith("-") else column.asc()
@@ -215,7 +231,9 @@ def csv_lines(sessions, search: Search):
         by_code = flare.results
         row = [cell(getattr(flare, c)) for c in FLARE_COLUMNS]
         for code in INSTRUMENTS:
-            row += [cell(getattr(by_code.get(code), c, None)) for c in OBSERVATION_COLUMNS]
+            for c in OBSERVATION_COLUMNS:  # the status a visitor sees, such as listed
+                name = "shown_status" if c == "status" else c
+                row.append(cell(getattr(by_code.get(code), name, None)))
         row.append(cell(getattr(by_code.get("RHESSI"), "flare_flag", None)))
         return writer.writerow(row)
 

@@ -33,13 +33,13 @@
 </div>
 <h2>Who was observing</h2>
 <div class="rows">
-  {% for code, instrument in instruments.items() %}
+  {% for code, instrument in instruments.items() if not instrument.spec.detections_only %}
   {% set o = results.get(code) %}
   <div class="row"><span class="name">{{ code }}</span>
-    {% if o and o.status == "observed" %}
+    {% if o and o.shown_status == "observed" %}
     <div class="track" aria-hidden="true"><i class="whole" {{ at(whole) }}></i>{% for bar in bars[code] %}<i {{ at(bar) }}></i>{% endfor %}</div>
     <span class="amount">{{ image_count(o) if instrument.spec.snapshots else pct(o.frac_obs) }}</span>
-    {% else %}<span class="status">{{ o.status.replace("_", " ").replace("operational", "operating") if o else "not checked yet" }}</span>{% endif %}
+    {% else %}<span class="status">{{ o.shown_status.replace("_", " ").replace("operational", "operating") if o else "not checked yet" }}</span>{% endif %}
   </div>
   {% endfor %}
   <div class="over" aria-hidden="true">{% for mark in marks %}<i class="mark" {{ at(mark) }}></i>{% endfor %}</div>
@@ -57,12 +57,20 @@
 </dl>
 <p class="note">Times are UTC. Images less than two minutes apart are shown as one range.{% if "SOT" in images %} SOT's times can be scans instead of images, because the stored times do not say which.{% endif %}</p>
 {% endif %}
+{% if instruments.STIX %}
+<h2>From flare lists</h2>
+<dl class="lists">
+  {% set stix = states(flare, ["STIX"]).STIX %}
+  <div><dt>STIX, Solar Orbiter</dt><dd>{{ {"listed": "in the STIX flare list", "unknown": "unknown", "not operating": "not operating"}.get(stix, "not checked yet") }}</dd></div>
+</dl>
+<p class="note">STIX's flare list names the flares it detected. It does not say when STIX was watching, so it gives no share of the flare. A flare that is not in the list is unknown, which is different from "not observed".{% if stix == "unknown" and after_list %} The list ends on {{ list_last_day.strftime("%-d %B %Y") }}, before this flare, so it stays unknown until a newer list is loaded.{% endif %}</p>
+{% endif %}
 <details>
 <summary>Coverage of the rise and fall</summary>
 <table>
   <thead><tr><th scope="col">Instrument</th><th scope="col">Flare</th><th scope="col">Rise</th><th scope="col">Fall</th></tr></thead>
   <tbody>
-  {% for code, instrument in instruments.items() %}
+  {% for code, instrument in instruments.items() if not instrument.spec.detections_only %}
   {% set o = results.get(code) %}
   <tr><th scope="row">{{ code }}</th>
     {% if instrument.spec.snapshots %}
